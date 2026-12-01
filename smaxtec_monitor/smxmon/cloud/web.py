@@ -15,7 +15,7 @@ import logging
 import re
 import time
 from collections import defaultdict, deque
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from flask import Flask, Response, abort, redirect, request, send_file
 
@@ -109,10 +109,15 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     def current() -> tuple[User, str] | None:
         return store.session(request.cookies.get(COOKIE))
 
+    def safe_next(v: str | None) -> str:
+        v = v or ""
+        return v if v.startswith("/") and not v.startswith("//") and "\\" not in v and not v.startswith("/login") else "/"
+
     def need_login():
         cur = current()
         if not cur:
-            abort(redirect("/login"))
+            nxt = request.full_path.rstrip("?") if request.method == "GET" else "/"
+            abort(redirect("/login" + ("" if nxt == "/" else "?next=" + quote(nxt, safe=""))))
         return cur
 
     def check_csrf(csrf: str) -> None:
@@ -156,18 +161,25 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     # ───────── 로그인 ─────────
     @app.get("/login")
     def login_form(msg: str = "", user: str = ""):
-        body = f"""<div class="card"><h1>로그인</h1>
+        nxt = safe_next(request.values.get("next"))
+        trial = nxt.startswith("/trial")
+        body = f"""<div class="card"><h1>{'비교시험 ' if trial else ''}로그인</h1>
         <p class="sub">평소 web.smaxtec.com 에 쓰는 <b>smaXtec 아이디·비밀번호</b>로 로그인하세요.
         본인 담당 목장만 보입니다.</p>
         {f'<div class="msg">{html.escape(msg)}</div>' if msg else ''}
         <form method="post" action="/login" class="card" style="border:0;padding:0">
+          <input type="hidden" name="next" value="{html.escape(nxt)}">
           <label>smaXtec 아이디(이메일)<input type="email" name="username" id="username" autocomplete="username" required value="{html.escape(user)}"></label>
           <label>비밀번호<input type="password" name="password" id="password" autocomplete="current-password" required></label>
           <button type="submit">로그인</button>
         </form>
         <p class="sub">처음 로그인하면 지난 1년 기록을 가져오느라 15~30분 정도 걸립니다.
         비밀번호는 자동 수집에만 쓰이며 암호화해 보관하고, [계정 → 연결 해제]로 언제든 삭제할 수 있습니다.</p></div>"""
-        return _page("로그인", body, nav=False)
+        page = _page("로그인", body, nav=False)
+        if trial:   # 비교시험 홈 화면 앱에서 열린 로그인 → 이름·설치 정보도 비교시험으로
+            page = (page.replace('href="/manifest.webmanifest"', 'href="/trial/manifest.webmanifest"')
+                    .replace('content="목장모니터"', 'content="비교시험"').replace('href="/icon-180.png"', 'href="/trial/icon-180.png"').replace("<b>smaXtec 목장 모니터</b>", "<b>비교시험</b>"))
+        return page
 
     @app.post("/login")
     def login():
@@ -206,7 +218,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         has_app = (store.user_dir(user.uid) / "reports" / "smaxtec_app.html").exists()
         if new or not has_app or user.status in ("pending", "login_failed"):
             runner.submit(user.uid)
-        resp = redirect("/")
+        resp = redirect(safe_next(request.form.get("next")))
         resp.set_cookie(COOKIE, token, max_age=90 * 86400, httponly=True, secure=secure_cookie, samesite="Lax")
         return resp
 

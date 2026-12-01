@@ -135,7 +135,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
                f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
                f'<meta name="theme-color" content="#1f4e78"><meta name="apple-mobile-web-app-capable" content="yes">'
                f'<meta name="apple-mobile-web-app-title" content="비교시험"><link rel="manifest" href="/trial/manifest.webmanifest">'
-               f'<link rel="apple-touch-icon" href="/icon-180.png"><title>{e(title)}</title><style>{css}{EXTRA_CSS}</style></head>'
+               f'<link rel="apple-touch-icon" href="/trial/icon-180.png"><title>{e(title)}</title><style>{css}{EXTRA_CSS}</style></head>'
                f'<body><header><b>비교시험</b><a href="/trial">시험 목록</a></header><main>{body}</main></body></html>')
         return Response(doc, mimetype="text/html")
 
@@ -149,11 +149,22 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
             abort(404)
         return user, csrf, t
 
+    icons: dict[int, bytes] = {}
+
+    @app.get("/trial/icon-<int:n>.png")
+    def xt_icon(n: int):
+        from ..pwa import _png
+        if n not in (180, 192, 512):
+            abort(404)
+        if n not in icons:
+            icons[n] = _png(n, (30, 110, 60))        # 비교시험 = 초록 아이콘(목장 모니터는 남색)
+        return Response(icons[n], mimetype="image/png", headers={"Cache-Control": "max-age=604800"})
+
     @app.get("/trial/manifest.webmanifest")
     def xt_manifest():
         from ..pwa import MANIFEST
         m = {**MANIFEST, "name": "비교시험 — smaXtec", "short_name": "비교시험", "start_url": "/trial", "scope": "/",
-             "icons": [{**i, "src": "/" + i["src"]} for i in MANIFEST["icons"]]}
+             "theme_color": "#1e6e3c", "icons": [{**i, "src": "/trial/" + i["src"]} for i in MANIFEST["icons"]]}
         return Response(json.dumps(m, ensure_ascii=False), mimetype="application/manifest+json")
 
     # ───── 목록 ─────

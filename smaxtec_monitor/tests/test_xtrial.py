@@ -189,7 +189,13 @@ def test_web_flow(tmp_path, monkeypatch):
     app = web.create_app(store, base, secure_cookie=False, runner=Runner(base, store), verify_login=lambda u, p: 0)
     app.testing = True
     c = app.test_client()
-    c.post("/login", data={"username": "boss@x.kr", "password": "pw"})
+    r0 = c.get("/trial")                                         # 홈 화면 앱(비교시험): 로그인 후 다시 /trial 로
+    assert r0.status_code == 302 and r0.headers["Location"].endswith("/login?next=%2Ftrial")
+    lp = c.get(r0.headers["Location"]).get_data(as_text=True)
+    assert "비교시험 로그인" in lp and 'name="next" value="/trial"' in lp and "/trial/manifest.webmanifest" in lp
+    r1 = c.post("/login", data={"username": "boss@x.kr", "password": "pw", "next": "/trial"})
+    assert r1.headers["Location"].endswith("/trial")
+    assert c.post("/login", data={"username": "boss@x.kr", "password": "pw", "next": "//evil.com"}).headers["Location"].endswith("/")
     assert "새 시험 등록" in c.get("/trial").get_data(as_text=True)
     f = c.get("/trial/new").get_data(as_text=True)
     csrf = re.search(r'name="csrf" value="([^"]+)"', f).group(1)
@@ -210,7 +216,10 @@ def test_web_flow(tmp_path, monkeypatch):
     assert x.status_code == 200 and x.data[:2] == b"PK"
     p = c.get(f"/trial/{tid}/report.pptx")
     assert p.status_code == 200 and p.data[:2] == b"PK"
-    assert c.get("/trial/manifest.webmanifest").get_json()["start_url"] == "/trial"
+    mf = c.get("/trial/manifest.webmanifest").get_json()
+    assert mf["start_url"] == "/trial" and mf["short_name"] == "비교시험" and mf["icons"][0]["src"] == "/trial/icon-192.png"
+    ic = c.get("/trial/icon-192.png")
+    assert ic.status_code == 200 and ic.data[:4] == b"\x89PNG" and ic.data != c.get("/icon-192.png").data
     c2 = app.test_client()
     c2.post("/login", data={"username": "team@x.kr", "password": "pw"})
     assert c2.get(f"/trial/{tid}").status_code == 404          # 남의 시험은 안 보임(관리자는 보임)

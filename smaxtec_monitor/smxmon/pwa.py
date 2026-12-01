@@ -60,7 +60,7 @@ self.addEventListener('fetch',e=>{
 """
 
 
-def _png(size: int) -> bytes:
+def _png(size: int, bg: tuple[int, int, int] | None = None) -> bytes:
     """앱 아이콘: 남색 바탕 + 흰색 볼루스(원) + 심박선. 외부 라이브러리 없이 생성."""
     s = size
     pts = [(0.14, 0.58), (0.36, 0.58), (0.44, 0.40), (0.53, 0.76), (0.62, 0.30), (0.70, 0.58), (0.86, 0.58)]
@@ -79,7 +79,7 @@ def _png(size: int) -> bytes:
         raw.append(0)
         for x in range(s):
             px, py = x + 0.5, y + 0.5
-            col = NAVY
+            col = bg or NAVY
             d_ring = abs(((px - cx) ** 2 + (py - cy) ** 2) ** 0.5 - rr)
             if d_ring < s * 0.022:
                 col = (127, 178, 229)
