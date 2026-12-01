@@ -1,6 +1,8 @@
 """투입 전후 비교 결과 → 엑셀(목록 + 건별 A4 1장) / 앱용 데이터."""
 from __future__ import annotations
 
+import statistics
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +85,95 @@ def _line_chart(ws, anchor: str, cats_col: int, data_cols: tuple[int, int], r0: 
     ch.y_axis.majorGridlines = None
     ch.legend.position = "b"
     ws.add_chart(ch, anchor)
+
+
+# ───────── 보고서용 표: 투입 전 7일 · 투입 기간 · 종료 후 7일 (복사해 보고서에 붙여넣기) ─────────
+REP_COLS = [("날짜", "date", None), ("구분", "phase", None), ("우군 반추(분/일)", "rum", 0), ("누운 시간(시간/일)", "lying", 1),
+            ("우군 평균 체온(℃)", "gtemp", 2), ("체온상승 두수", "temp_n", None), ("알림 당시 체온(℃)", "temp_avg", 2),
+            ("반추감소 두수", "rum_n", None), ("건강알림 두수", "health_n", None)]
+REP_NUM = [c for c in REP_COLS if c[1] not in ("date", "phase")]
+
+
+def report_window(r: TrialResult, pad: int = 7) -> dict[str, Any]:
+    """투입 시작 7일 전 ~ 종료 7일 후(종료일 없으면 오늘까지) 일별 값 + 구간 평균."""
+    t = r.trial
+    d0 = t.start - timedelta(days=pad)
+    d1 = (t.end + timedelta(days=pad)) if t.end else date.max
+    rows = []
+    for x in r.daily_full:
+        d = datetime.strptime(x["date"], "%Y-%m-%d").date()
+        if d0 <= d <= d1:
+            row = {"date": x["date"], "phase": "투입(적응)" if x["phase"] == "적응" else x["phase"]}
+            for _, k, dec in REP_NUM:
+                v = x.get(k)
+                row[k] = (round(v, dec) if dec else round(v)) if isinstance(v, float) and dec is not None else v
+            rows.append(row)
+
+    def avg(label: str, phases: tuple[str, ...]) -> dict[str, Any] | None:
+        sel = [x for x in rows if x["phase"] in phases]
+        if not sel:
+            return None
+        out = {"label": label, "days": len(sel), "from": sel[0]["date"], "to": sel[-1]["date"]}
+        for _, k, dec in REP_NUM:
+            vs = [x[k] for x in sel if x[k] is not None]
+            out[k] = None if not vs else round(statistics.mean(vs), 2 if dec == 2 else 1)
+        return out
+    avgs = [a for a in (avg("투입 전 7일", ("투입 전",)), avg("투입 기간 전체", ("투입(적응)", "투입")),
+                        avg(f"투입 기간(적응 {t.adapt}일 제외)", ("투입",)), avg("종료 후 7일", ("종료 후",))) if a]
+    return {"from": rows[0]["date"] if rows else None, "to": rows[-1]["date"] if rows else None, "rows": rows, "avg": avgs}
+
+
+def add_report_table_sheet(wb: Workbook, r: TrialResult, idx: int, after: str):
+    """보고서용 표 시트 — 구간 평균 + 일별 (그대로 복사해 한글·워드·PPT 에 붙여넣기)."""
+    w = report_window(r)
+    if not w["rows"]:
+        return
+    t = r.trial
+    ws = wb.create_sheet(f"{idx}_보고서표", wb.sheetnames.index(after) + 1)
+    ws.sheet_view.showGridLines = False
+    ws["A1"] = f"{t.farm_name or t.farm_key} · {t.product} — 투입 전 7일 · 투입 기간 · 종료 후 7일"
+    ws["A1"].font = Font(name=F, bold=True, size=12)
+    ws["A2"] = (f"투입 {t.start:%Y-%m-%d} ~ {t.end:%Y-%m-%d}" if t.end else f"투입 {t.start:%Y-%m-%d} ~ (진행 중)") + \
+        f" · 표 범위 {w['from']} ~ {w['to']} · 반추·누운 시간·우군 체온 = 대상 그룹 평균, 두수 = 그날 알림 난 개체 수(목장 전체)"
+    ws["A2"].font = Font(name=F, size=8, color="595959")
+    hdr_font, hdr_fill = Font(name=F, size=9, bold=True, color="FFFFFF"), PatternFill("solid", fgColor=NAVY)
+
+    def put(row, vals, font=None, fill=None, fmt=None):
+        for j, v in enumerate(vals, 1):
+            c = ws.cell(row=row, column=j, value=v)
+            c.border = BOX
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.font = font or Font(name=F, size=9)
+            if fill:
+                c.fill = fill
+            if fmt and j > 2 and isinstance(v, float):
+                c.number_format = fmt[j - 1]
+    fmts = ["", ""] + [("0.00" if dec == 2 else "0.0") for _, _, dec in REP_NUM]
+    row = 4
+    ws.cell(row=row, column=1, value="1. 구간 평균").font = Font(name=F, bold=True, size=10, color=NAVY)
+    row += 1
+    put(row, ["구간", "기간(일수)"] + [h for h, _, _ in REP_NUM], hdr_font, hdr_fill)
+    ws.row_dimensions[row].height = 30
+    for a in w["avg"]:
+        row += 1
+        put(row, [a["label"], f"{a['from'][5:]}~{a['to'][5:]} ({a['days']}일)"] + [a[k] for _, k, _ in REP_NUM],
+            Font(name=F, size=9, bold=True), PatternFill("solid", fgColor="F7F9FC"), fmts)
+    row += 2
+    ws.cell(row=row, column=1, value="2. 일별").font = Font(name=F, bold=True, size=10, color=NAVY)
+    row += 1
+    put(row, [h for h, _, _ in REP_COLS], hdr_font, hdr_fill)
+    ws.row_dimensions[row].height = 30
+    for x in w["rows"]:
+        row += 1
+        put(row, [x["date"], x["phase"]] + [x[k] for _, k, _ in REP_NUM], None,
+            PatternFill("solid", fgColor=PHASE_FILL.get("적응" if x["phase"] == "투입(적응)" else x["phase"], "FFFFFF")),
+            ["", ""] + [("0.00" if dec == 2 else "0" if dec == 0 else "0.0" if dec else "0") for _, _, dec in REP_NUM])
+    for j, wd in enumerate([22, 16, 11, 11, 11, 10, 11, 10, 10], 1):
+        ws.column_dimensions[get_column_letter(j)].width = wd
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
 
 
 def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
@@ -287,6 +378,8 @@ def build_trials_workbook(results: list[TrialResult], out: Path) -> Path:
     for i, r in enumerate(results, 1):
         if r.before:
             add_trial_sheet(wb, r, i)
+            main = next(n for n in wb.sheetnames if n.startswith(f"{i}_") and not n.endswith(("_일별", "_체온알림")))
+            add_report_table_sheet(wb, r, i, main)
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)
     return out
@@ -304,6 +397,7 @@ def trial_payload(r: TrialResult) -> dict[str, Any]:
             "post": [f"{d:%m/%d}" for d in r.post] if r.post else None,
             "temp": [m(x) for x in r.temp],
             "temp_events": r.temp_events[-80:],
+            "rep": report_window(r),
             "full": [{"d": x["date"][5:].replace("-", "/"), "ph": x["phase"], "rum": None if x["rum"] is None else round(x["rum"]),
                       "lying": None if x["lying"] is None else round(x["lying"], 1), "tn": x["temp_n"],
                       "gt": None if x.get("gtemp") is None else round(x["gtemp"], 2),

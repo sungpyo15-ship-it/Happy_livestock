@@ -231,6 +231,16 @@ def test_trial_end_date_period(tmp_path):
     assert {f"{idx}_일별", f"{idx}_체온알림"} <= set(wb2.sheetnames)
     texts = [c.value for row in wb2[next(n for n in wb2.sheetnames if "마바" in n)].iter_rows() for c in row if isinstance(c.value, str)]
     assert "1. 결론 요약" in texts and any(x.startswith("3. 체온") for x in texts) and any(x.startswith("5. 일별 그래프") for x in texts)
+    # 보고서용 표: 투입 전 7일 · 투입 기간 · 종료 후 7일
+    rep = p["rep"]
+    assert rep["rows"][0]["date"] == f"{s0 - td(days=7)}" and rep["rows"][-1]["date"] == f"{s0 + td(days=14 + 6)}"   # 종료 후 6일까지 자료
+    labels = [a["label"] for a in rep["avg"]]
+    assert labels[0] == "투입 전 7일" and labels[-1] == "종료 후 7일" and rep["avg"][0]["days"] == 7
+    assert {x["phase"] for x in rep["rows"]} == {"투입 전", "투입(적응)", "투입", "종료 후"}
+    rs = wb2[f"{idx}_보고서표"]
+    vals = [c.value for row in rs.iter_rows() for c in row]
+    assert "1. 구간 평균" in vals and "2. 일별" in vals and "투입 전 7일" in vals
+    assert wb2.sheetnames.index(f"{idx}_보고서표") == wb2.sheetnames.index(next(n for n in wb2.sheetnames if "마바" in n)) + 1
 
 
 def test_trial_group_temp(tmp_path):

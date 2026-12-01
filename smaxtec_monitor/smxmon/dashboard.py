@@ -759,19 +759,48 @@ function dayTable(rows){
    ${rows.map(x=>`<tr style="${PH_BG[x.ph]||""}"><td>${x.d}</td><td>${x.ph}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.gt??""}</td><td>${x.tn||""}</td><td>${x.ta??""}</td><td>${x.rn||""}</td><td>${x.hn}</td><td>${x.hs||""}</td></tr>`).join("")}
    </table></div>`;
 }
+/* 보고서용 표: 투입 전 7일 · 투입 기간 · 종료 후 7일 — '복사'로 엑셀·한글·워드·PPT 에 그대로 붙여넣기 */
+const REP_H = [["rum","우군 반추(분/일)"],["lying","누운 시간(시간/일)"],["gtemp","우군 평균 체온(℃)"],["temp_n","체온상승 두수"],
+               ["temp_avg","알림 당시 체온(℃)"],["rum_n","반추감소 두수"],["health_n","건강알림 두수"]];
+const REP_BG = {"투입(적응)":PH_BG["적응"]};
+const repVal = v => v==null ? "" : v;
+function repTsv(t, which){
+  const R=t.rep, L=[];
+  if(which!="rows"){ L.push(["구간","기간","일수",...REP_H.map(h=>h[1])].join("\t"));
+    R.avg.forEach(a=>L.push([a.label,`${a.from}~${a.to}`,a.days,...REP_H.map(h=>repVal(a[h[0]]))].join("\t"))); }
+  if(which=="all") L.push("");
+  if(which!="avg"){ L.push(["날짜","구분",...REP_H.map(h=>h[1])].join("\t"));
+    R.rows.forEach(x=>L.push([x.date,x.phase,...REP_H.map(h=>repVal(x[h[0]]))].join("\t"))); }
+  return L.join("\n");
+}
+function repCopy(b, i, which){
+  const t=D.trials[i], txt=repTsv(t, which), done=()=>{const o=b.textContent;b.textContent="복사됨 ✓";setTimeout(()=>b.textContent=o,1500);};
+  const fb=()=>{const a=document.createElement("textarea");a.value=txt;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+    try{document.execCommand("copy");done();}catch(e){alert("복사 실패 — 표를 길게 눌러 직접 선택하세요");} a.remove();};
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(txt).then(done,fb); else fb();
+}
+function repSection(t){
+  const R=t.rep, i=D.trials.indexOf(t); if(!R||!R.rows.length) return "";
+  const btn=(w,l)=>`<button type="button" class="ch${w=="all"?" on":""}" style="font-size:13px" onclick="repCopy(this,${i},'${w}')">${l}</button>`;
+  return `<details style="margin-top:10px" open><summary style="cursor:pointer;font-weight:700;color:var(--navy)">보고서용 표 — 투입 전 7일 · 투입 기간 · 종료 후 7일 (${R.from.slice(5)} ~ ${R.to.slice(5)})</summary>
+   <div class="row" style="justify-content:flex-start;gap:6px;margin:8px 0;flex-wrap:wrap">${btn("all","표 전체 복사")}${btn("avg","구간 평균만 복사")}${btn("rows","일별만 복사")}</div>
+   <div class="scroll"><table class="tbl"><tr><th class="l">구간</th><th>기간</th>${REP_H.map(h=>`<th>${h[1]}</th>`).join("")}</tr>
+    ${R.avg.map(a=>`<tr style="font-weight:700"><td class="l">${esc(a.label)}</td><td>${a.from.slice(5)}~${a.to.slice(5)}<br><small style="color:var(--sub)">${a.days}일</small></td>${REP_H.map(h=>`<td>${a[h[0]]??"-"}</td>`).join("")}</tr>`).join("")}</table></div>
+   <div class="scroll" style="margin-top:6px;max-height:460px;overflow:auto"><table class="tbl"><tr><th>날짜</th><th>구분</th>${REP_H.map(h=>`<th>${h[1]}</th>`).join("")}</tr>
+    ${R.rows.map(x=>`<tr style="${REP_BG[x.phase]||PH_BG[x.phase]||""}"><td>${x.date.slice(5)}</td><td>${x.phase}</td>${REP_H.map(h=>`<td>${x[h[0]]??""}</td>`).join("")}</tr>`).join("")}</table></div>
+   <div class="note">복사 후 엑셀·한글·워드·PPT 표에 붙여넣기(Ctrl+V)하면 칸이 그대로 나뉩니다 · 반추·누운 시간·우군 체온 = 대상 그룹 평균 · 두수 = 그날 알림 난 개체 수(목장 전체) · 알림 당시 체온 = 그날 체온 상승 알림 체온값 평균 · 빈칸 = 자료 없음${CLOUD?" · 같은 표가 제출용 엑셀의 '보고서표' 시트에도 있습니다":""}</div></details>`;
+}
 function trialDetail(t){
-  const inPer = t.full.filter(x=>x.ph=="적응"||x.ph=="투입"), ev=t.temp_events||[];
+  const ev=t.temp_events||[];
   const evIn = ev.filter(e=>e.phase=="투입"||e.phase=="적응");
-  return `<details style="margin-top:8px" open><summary style="cursor:pointer;font-weight:700;color:var(--navy)">투입 기간만 따로 보기 — ${t.start.slice(5)} ~ ${t.end?t.end.slice(5):"진행 중"} (${inPer.length}일)</summary>
-    ${dayTable(inPer)}
-    <div class="note">반추·누운 시간·우군 체온 = 대상 그룹 평균(우군 체온은 smaXtec 그룹 일평균) · 체온상승·반추감소·건강알림 = 그날 알림 난 개체 수(목장 전체) · 평균 체온 = 그날 체온 상승 알림 당시 체온값 평균 · 고온 = 고온스트레스 경보</div></details>
+  return `${repSection(t)}
    <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">개체별 체온 상승 알림 — 투입 기간 ${evIn.length}건 (전체 ${ev.length}건)</summary>
     <div class="scroll" style="margin-top:6px;max-height:360px;overflow:auto"><table class="tbl"><tr><th>발생 시각</th><th class="l">개체</th><th>알림</th><th>체온℃</th><th>구분</th></tr>
     ${ev.slice().reverse().map(e=>`<tr style="${PH_BG[e.phase]||""}"><td>${e.t.slice(5)}</td><td class="l"><b>${esc(e.label)}</b>${chartBtn(t.farm_id,e.aid,6,e.t)}</td><td>${e.kind}</td><td>${e.value??"-"}</td><td>${e.phase}</td></tr>${chartRow(5)}`).join("")||'<tr><td colspan="5">없음</td></tr>'}
     </table></div></details>
    <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">전체 기간 일별 — 투입 전 · 투입 · 종료 후 (${t.full.length}일)</summary>${dayTable(t.full)}</details>
    ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><a class="ch on" href="/files/trialrep" style="text-decoration:none">제출용 보고서(엑셀) 받기</a></div>
-   <div class="note">엑셀: 건마다 ① 보고서 본문(결론·우군 행동·체온·건강알림·그래프·방법) ② 일별 전체 자료 ③ 개체별 체온 상승 알림</div>`:""}`;
+   <div class="note">엑셀: 건마다 ① 보고서 본문(결론·우군 행동·체온·건강알림·그래프·방법) ② 보고서표(투입 전후 7일, 구간 평균) ③ 일별 전체 자료 ④ 개체별 체온 상승 알림</div>`:""}`;
 }
 function trialTab(){
   const ts = D.trials.filter(t=>!st.q || t.farm.includes(st.q) || t.product.includes(st.q));
