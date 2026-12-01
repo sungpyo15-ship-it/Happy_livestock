@@ -867,8 +867,70 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         store.revoke_receiver(re.sub(r"\D", "", request.form.get("phone") or ""))
         return account(ok="링크를 끊었습니다. 그 담당자에게는 더 이상 알림이 가지 않습니다.")
 
+    # ───────── 개체 그래프 (smaXtec 센서 시계열, 누를 때만 조회) ─────────
+    apis: dict[str, SmaxtecAPI] = {}
+
+    def chart_response(uids: list[str], farm_id: str, animal_id: str):
+        import sqlite3
+        from datetime import datetime as _dt
+        from ..charts import ChartLimit, animal_chart
+        from .jobs import user_settings
+        try:
+            days = int(request.args.get("d") or 7)
+            center = _dt.strptime(request.args["c"][:16], "%Y-%m-%d %H:%M") if request.args.get("c") else None
+        except ValueError:
+            abort(400)
+        for uid in uids:
+            p = store.user_dir(uid) / "data" / "smaxtec.db"
+            if not p.exists():
+                continue
+            c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            try:
+                known = c.execute("SELECT 1 FROM alerts WHERE farm_id=? AND animal_id=? UNION SELECT 1 FROM animals "
+                                  "WHERE farm_id=? AND animal_id=? LIMIT 1", (farm_id, animal_id, farm_id, animal_id)).fetchone()
+                if not known:
+                    continue
+                s = user_settings(base, store, uid)
+                if s is None:
+                    continue
+                api = apis.get(uid)
+                if api is None or api.s.password != s.password:
+                    api = apis[uid] = SmaxtecAPI(s)
+                try:
+                    out = animal_chart(api, c, farm_id, animal_id, store.root / "cache" / "chart", days=days,
+                                       center=center, tz=s.timezone)
+                except ChartLimit as e:
+                    return {"error": str(e)}, 429
+                except Exception as e:   # noqa: BLE001
+                    app.logger.warning("그래프 조회 실패: %s", type(e).__name__)
+                    return {"error": f"smaXtec 그래프 조회 실패 ({type(e).__name__}) — 잠시 뒤 다시 시도"}, 502
+                return out
+            finally:
+                c.close()
+        return {"error": "이 개체의 그래프를 볼 수 없습니다"}, 404
+
+    @app.get("/api/chart")
+    def api_chart():
+        user, _ = need_login()
+        fid, aid = request.args.get("f") or "", request.args.get("a") or ""
+        if not fid or not aid or fid not in user_farms(user.uid):
+            abort(404)
+        return chart_response([user.uid] + [u.uid for u in store.users() if u.uid != user.uid], fid, aid)
+
+    @app.get("/c/<token>/chart")
+    def receiver_chart(token: str):
+        r = receiver_or_404(token)
+        fid, aid = request.args.get("f") or "", request.args.get("a") or ""
+        if fid not in receiver_farms(r):
+            abort(404)
+        return chart_response([u.uid for u in store.users()], fid, aid)
+
     # ───────── 발정 모아보기 ─────────
-    def heat_html(heats: list[dict], acks: set[str], ack_url: str, hdr_js: str, title: str, back: str) -> str:
+    def heat_html(heats: list[dict], acks: set[str], ack_url: str, hdr_js: str, title: str, back: str,
+                  chart_url: str) -> str:
+        """목장별 요약(접힘) → 누르면 개체 → '그래프'로 체온·활동·반추(smaXtec)."""
+        from urllib.parse import quote
+        from ..charts import CHART_JS
         from ..heat import flags, note
         by: dict[str, list[dict]] = {}
         for h in heats:
@@ -876,22 +938,43 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         cards = []
         for farm, hs in by.items():
             rows = []
+            n_new = sum(h["key"] not in acks for h in hs)
+            n_warn = sum(bool(flags(h)) for h in hs)
             for h in hs:
                 done = h["key"] in acks
                 fl = "".join(f"<div class='sub' style='color:#b45309'>⚠ {html.escape(x)}</div>" for x in flags(h))
-                rows.append(f"<tr style='{'opacity:.5' if done else ''}'><td><b>{html.escape(str(h['label']))}</b></td>"
-                            f"<td>{h['t'][5:]}<br><span class='sub'>{h['hours_ago']:.0f}시간 전</span></td>"
+                url = f"{chart_url}f={quote(h['farm_id'])}&a={quote(h['animal_id'])}&d=5"
+                rows.append(f"<tr class='hr' style='{'opacity:.5' if done else ''}'><td><b>{html.escape(str(h['label']))}</b></td>"
+                            f"<td>{h['t'][5:].replace('-', '/')}<br><span class='sub'>{h['hours_ago']:.0f}시간 전</span></td>"
                             f"<td>{html.escape(note(h)) or '-'}{fl}</td>"
-                            f"<td><button class='ghost' style='padding:4px 8px;font-size:13px' "
-                            f"onclick=\"hack(this,{html.escape(json.dumps(h['key']))},{0 if done else 1})\">{'확인 취소' if done else '확인함'}</button></td></tr>")
-            cards.append(f"<div class='card'><h2>{html.escape(farm)} <span class='sub'>{len(hs)}두</span></h2>"
-                         f"<table><tr><th>개체</th><th>감지</th><th>정보</th><th></th></tr>{''.join(rows)}</table></div>")
+                            f"<td style='white-space:nowrap'><button class='ghost' style='padding:4px 8px;font-size:13px' "
+                            f"onclick=\"smxChart(this,{html.escape(json.dumps(url))})\">그래프</button> "
+                            f"<button class='ghost' style='padding:4px 8px;font-size:13px' "
+                            f"onclick=\"hack(this,{html.escape(json.dumps(h['key']))})\" data-on='{0 if done else 1}'>{'확인 취소' if done else '확인함'}</button></td></tr>"
+                            f"<tr class='smxc' style='display:none'><td colspan='4' class='smxcb'></td></tr>")
+            last = max(h["t"] for h in hs)
+            cards.append(
+                f"<details class='card hf' data-farm='{html.escape(farm)}'><summary style='cursor:pointer;list-style:none'>"
+                f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'>"
+                f"<div><b style='font-size:17px'>{html.escape(farm)}</b><div class='sub'>최근 감지 {last[5:].replace('-', '/')}"
+                f"{f' · ⚠ 주의 {n_warn}두' if n_warn else ''}</div></div>"
+                f"<div style='text-align:right;white-space:nowrap'><b style='font-size:20px;color:#d63384'>{len(hs)}두</b>"
+                f"<div class='sub'>{'미확인 ' + str(n_new) if n_new else '모두 확인'} ›</div></div></div></summary>"
+                f"<table style='margin-top:8px'><tr><th>개체</th><th>감지</th><th>정보</th><th></th></tr>{''.join(rows)}</table></details>")
+        total_new = sum(h["key"] not in acks for h in heats)
         return f"""<div class="card"><h1>{html.escape(title)}</h1>
-          <p class="sub">최근 48시간 smaXtec 발정 감지 · 목장별 · 최신순. 알림은 07:00·13:00·19:00에 새 발정만 옵니다.
-          수정 적기는 smaXtec 앱 표시를 우선하세요. '확인함'은 내 화면에서만 흐리게 표시됩니다.</p>{back}</div>
+          <p class="sub">최근 48시간 smaXtec 발정 감지 · 목장 {len(by)}곳 · 미확인 {total_new}두. 목장을 누르면 개체가, '그래프'를 누르면
+          최근 5일 체온·활동·반추(smaXtec)가 나옵니다. 알림은 07:00·13:00·19:00에 새 발정만 옵니다.
+          수정 적기는 smaXtec 앱 표시를 우선하세요. '확인함'은 내 화면에서만 흐리게 표시됩니다.</p>{back}
+          {'<p><button type="button" class="ghost" onclick="document.querySelectorAll(\'details.hf\').forEach(d=>d.open=!d.open)">모두 펼치기/접기</button></p>' if by else ''}</div>
           {''.join(cards) or '<div class="card sub">최근 48시간 발정 없음</div>'}
-          <script>function hack(b,k,on){{fetch('{ack_url}',{{method:'POST',credentials:'same-origin',headers:{hdr_js},body:JSON.stringify({{key:k,on:on}})}})
-            .then(r=>{{if(r.ok)location.reload();}});}}</script><script>{NAV_JS}</script>"""
+          <script>{CHART_JS}
+          function hack(b,k){{const on=+b.dataset.on;fetch('{ack_url}',{{method:'POST',credentials:'same-origin',headers:{hdr_js},body:JSON.stringify({{key:k,on:on}})}})
+            .then(r=>{{if(!r.ok)return;const tr=b.closest('tr');tr.style.opacity=on?'.5':'';b.dataset.on=on?0:1;b.textContent=on?'확인 취소':'확인함';}});}}
+          try{{const K='smx-heat-open',o=JSON.parse(localStorage.getItem(K)||'[]');document.querySelectorAll('details.hf').forEach(d=>{{
+            if(o.includes(d.dataset.farm))d.open=true;d.addEventListener('toggle',()=>{{const s=new Set(JSON.parse(localStorage.getItem(K)||'[]'));
+            d.open?s.add(d.dataset.farm):s.delete(d.dataset.farm);localStorage.setItem(K,JSON.stringify([...s]));}});}});}}catch(e){{}}</script>
+          <script>{NAV_JS}</script>"""
 
     @app.get("/heat")
     def heat_page():
@@ -900,7 +983,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         hs = heats_for_farms(store, set(user_farms(user.uid)))
         body = heat_html(hs, store.heat_acks("u:" + user.uid), "/heat/ack",
                          "{'Content-Type':'application/json','X-CSRF':" + json.dumps(csrf).replace('"', "'") + "}",
-                         f"발정 모아보기 — {len(hs)}두", '<p><a href="/">‹ 앱으로</a></p>')
+                         f"발정 모아보기 — {len(hs)}두", '<p><a href="/">‹ 앱으로</a></p>', "/api/chart?")
         return Response(_page("발정", body), mimetype="text/html")
 
     @app.post("/heat/ack")
@@ -918,6 +1001,9 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         if not r:
             abort(404)
         return r
+
+    def receiver_farms(r: dict) -> set[str]:
+        return {fid for fid, cs in store.contacts().items() if any(re.sub(r"\D", "", c["phone"]) == r["phone"] for c in cs)}
 
     @app.get("/c/<token>/manifest.webmanifest")
     def receiver_manifest(token: str):
@@ -963,12 +1049,12 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     def receiver_heat(token: str):
         from ..heat_dispatch import heats_for_farms
         r = receiver_or_404(token)
-        farms = {fid for fid, cs in store.contacts().items() if any(re.sub(r"\D", "", c["phone"]) == r["phone"] for c in cs)}
-        hs = heats_for_farms(store, farms)
+        hs = heats_for_farms(store, receiver_farms(r))
         body = heat_html(hs, store.heat_acks("p:" + r["phone"]), f"/c/{token}/heat/ack", "{'Content-Type':'application/json'}",
                          f"{r['name'] or ''} 님 담당 목장 발정 — {len(hs)}두",
                          f'<p><a href="/c/{token}">‹ 업무요청</a> · <span id="pushst" class="sub"></span> '
-                         f'<button type="button" onclick="smxSub(\'/c/{token}/subscribe\')">이 휴대폰에서 알림 받기</button></p>' + PUSH_JS)
+                         f'<button type="button" onclick="smxSub(\'/c/{token}/subscribe\')">이 휴대폰에서 알림 받기</button></p>' + PUSH_JS,
+                         f"/c/{token}/chart?")
         page = _page("발정", body, nav=False).replace('href="/manifest.webmanifest"', f'href="/c/{token}/manifest.webmanifest"')
         return Response(page, mimetype="text/html")
 

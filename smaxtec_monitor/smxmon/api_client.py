@@ -162,6 +162,22 @@ class SmaxtecAPI:
                             params={"group_id": group_ids, "start": start, "end": end}) or {}
         return {gid: v.get("values", []) for gid, v in (res.get("series") or {}).items()}
 
+    # ───────── 센서 시계열 (그래프용, Public API v2 /data) ─────────
+    def _utc(self, t: datetime) -> str:
+        return t.replace(tzinfo=ZoneInfo(self.s.timezone)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+    def data_metrics(self, kind: str, ref: str) -> list[str]:
+        """사용 가능한 지표 이름. kind = animals / groups."""
+        res = self._request("GET", f"/data/{kind}/{ref}/metrics", base=self.public_base, attempts=2) or []
+        return [str(m.get("metric")) for m in res if isinstance(m, dict) and m.get("metric")]
+
+    def data_series(self, kind: str, ref: str, metrics: list[str], start: datetime, end: datetime,
+                    period: str = "hourly") -> list[dict[str, Any]]:
+        """센서 시계열 원본: [{"metric", "unit", "data"}]. start/end = 현지시간."""
+        return self._request("GET", f"/data/{kind}/{ref}.json", base=self.public_base, attempts=2, params={
+            "metrics": metrics, "from_date": self._utc(start), "to_date": self._utc(end),
+            "timestamp_format": "iso", "aggregation_period": period}) or []
+
     def list_events(self, org_id: str, since: datetime) -> list[ApiEvent]:
         """since(현지시간) 이후 발생 이벤트. 결과는 현지시간으로 변환."""
         since_utc = since.replace(tzinfo=ZoneInfo(self.s.timezone)).astimezone(timezone.utc)

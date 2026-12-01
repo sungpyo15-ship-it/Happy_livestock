@@ -39,7 +39,9 @@ def build_dashboard(an: Analysis, mapper: AlertTypeMapper, out_path: Path) -> Pa
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     from .pwa import NAV_JS
-    html = TEMPLATE.replace("__DATA__", blob).replace("__ASOF__", data["asOf"]).replace("__NAV_JS__", NAV_JS)
+    from .charts import CHART_JS
+    html = (TEMPLATE.replace("__DATA__", blob).replace("__ASOF__", data["asOf"]).replace("__NAV_JS__", NAV_JS)
+            .replace("__CHART_JS__", CHART_JS))
     out_path.write_text(html, encoding="utf-8")
     (out_path.parent / "smaxtec_app.html").write_text(html, encoding="utf-8")  # 항상 최신본
     write_pwa(html, out_path.parent / "app")   # 아이폰 홈 화면 앱(서버용)
@@ -279,7 +281,8 @@ function detail(id){
   ${dhiSection(f)}
   ${D.trials.filter(t=>t.farm_id==f.id).length?`<h2>투입 전후 비교</h2>${D.trials.filter(t=>t.farm_id==f.id).map(trialCard).join("")}`:""}
   <h2>5. 확인할 개체 (최근 72시간)</h2>${f.animals.length?`<div class="scroll"><table class="tbl"><tr><th class="l">개체</th><th>상태</th><th>알림수</th><th class="l">알림 종류</th><th>마지막</th></tr>
-  ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td>${esc(a.status||"-")}</td><td>${a.n}</td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("")}</table></div>`
+  ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b>${chartBtn(f.id,a.id,7)}</td><td>${esc(a.status||"-")}</td><td>${a.n}</td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>${chartRow(5)}`).join("")}</table></div>
+  ${CLOUD?`<div class="note">그래프 = smaXtec 체온·활동·반추 최근 7일(1시간 평균) · 누를 때만 불러옴</div>`:""}`
   :`<div class="empty">해당 개체 없음</div>`}
   <h2>6. 최근 24시간 알림 (${f.alerts24.length}건)</h2>${f.alerts24.length?`<div class="scroll" style="max-height:320px;overflow:auto"><table class="tbl"><tr><th>발생</th><th class="l">개체</th><th class="l">알림</th><th>상태</th><th>코드</th></tr>
   ${f.alerts24.map(a=>`<tr><td>${a.t}</td><td class="l"><b>${esc(a.animal)}</b></td><td class="l">${esc(a.type)}</td><td>${esc(a.status)}</td><td style="color:var(--sub)">${esc(a.raw)}</td></tr>`).join("")}</table></div>`
@@ -695,6 +698,11 @@ function trSection(f){
    :`<div class="empty">없음</div>`}`;
 }
 
+/* ───── 개체 그래프 (클라우드 앱에서만: smaXtec 체온·활동·반추, 누를 때만 조회) ───── */
+__CHART_JS__
+const chartBtn = (fid,aid,d,c) => CLOUD&&fid&&aid ? ` <button type="button" class="ch" style="padding:2px 7px;font-size:12px" onclick="event.stopPropagation();smxChart(this,'/api/chart?f=${encodeURIComponent(fid)}&a=${encodeURIComponent(aid)}&d=${d}${c?"&c="+encodeURIComponent(c):""}')">그래프</button>` : "";
+const chartRow = n => CLOUD ? `<tr class="smxc" style="display:none"><td colspan="${n}" class="smxcb l" style="white-space:normal"></td></tr>` : "";
+
 /* ───── 투입비교 ───── */
 const VC = {"개선(유의)":"#1e7b34","개선 경향":"#4f8a2f","악화(유의)":"var(--urgent)","악화 경향":"#d9631e"};
 const f1 = (v,k=1) => v==null ? "-" : v.toFixed(k);
@@ -740,15 +748,15 @@ function trialCard(t){
    ${done?`<ul class="hl" style="margin-top:8px">${t.summary.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
    ${rumChart(t)}
    ${t.beh.length?`<h2>그룹 행동 (일 평균)</h2>${metricTable(t.beh,false)}`:""}
-   ${(t.temp||[]).length?`<h2>체온 — 체온 상승 알림 당시 체온</h2>${metricTable(t.temp,false)}`:""}
+   ${(t.temp||[]).length?`<h2>체온 — 우군 평균 체온 · 체온 상승 알림 당시 체온</h2>${metricTable(t.temp,false)}`:""}
    ${t.alerts.length?`<h2>건강알림 (100두·일당 두수)</h2>${metricTable(t.alerts,true)}`:""}`:""}
    ${(t.full||[]).length?trialDetail(t):""}
   </div>`;
 }
 const PH_BG = {"투입 전":"","적응":"background:rgba(255,193,7,.12)","투입":"background:rgba(47,117,181,.10)","종료 후":"background:rgba(237,125,49,.12)"};
 function dayTable(rows){
-  return `<div class="scroll" style="margin-top:6px;max-height:420px;overflow:auto"><table class="tbl"><tr><th>날짜</th><th>구분</th><th>반추(분)</th><th>누운(h)</th><th>체온상승 두수</th><th>평균 체온℃</th><th>반추감소 두수</th><th>건강알림 두수</th><th>고온</th></tr>
-   ${rows.map(x=>`<tr style="${PH_BG[x.ph]||""}"><td>${x.d}</td><td>${x.ph}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.tn||""}</td><td>${x.ta??""}</td><td>${x.rn||""}</td><td>${x.hn}</td><td>${x.hs||""}</td></tr>`).join("")}
+  return `<div class="scroll" style="margin-top:6px;max-height:420px;overflow:auto"><table class="tbl"><tr><th>날짜</th><th>구분</th><th>반추(분)</th><th>누운(h)</th><th>우군 체온℃</th><th>체온상승 두수</th><th>평균 체온℃</th><th>반추감소 두수</th><th>건강알림 두수</th><th>고온</th></tr>
+   ${rows.map(x=>`<tr style="${PH_BG[x.ph]||""}"><td>${x.d}</td><td>${x.ph}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.gt??""}</td><td>${x.tn||""}</td><td>${x.ta??""}</td><td>${x.rn||""}</td><td>${x.hn}</td><td>${x.hs||""}</td></tr>`).join("")}
    </table></div>`;
 }
 function trialDetail(t){
@@ -756,10 +764,10 @@ function trialDetail(t){
   const evIn = ev.filter(e=>e.phase=="투입"||e.phase=="적응");
   return `<details style="margin-top:8px" open><summary style="cursor:pointer;font-weight:700;color:var(--navy)">투입 기간만 따로 보기 — ${t.start.slice(5)} ~ ${t.end?t.end.slice(5):"진행 중"} (${inPer.length}일)</summary>
     ${dayTable(inPer)}
-    <div class="note">반추·누운 시간 = 대상 그룹 평균 · 체온상승·반추감소·건강알림 = 그날 알림 난 개체 수(목장 전체) · 평균 체온 = 그날 체온 상승 알림 당시 체온값 평균 · 고온 = 고온스트레스 경보</div></details>
+    <div class="note">반추·누운 시간·우군 체온 = 대상 그룹 평균(우군 체온은 smaXtec 그룹 일평균) · 체온상승·반추감소·건강알림 = 그날 알림 난 개체 수(목장 전체) · 평균 체온 = 그날 체온 상승 알림 당시 체온값 평균 · 고온 = 고온스트레스 경보</div></details>
    <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">개체별 체온 상승 알림 — 투입 기간 ${evIn.length}건 (전체 ${ev.length}건)</summary>
     <div class="scroll" style="margin-top:6px;max-height:360px;overflow:auto"><table class="tbl"><tr><th>발생 시각</th><th class="l">개체</th><th>알림</th><th>체온℃</th><th>구분</th></tr>
-    ${ev.slice().reverse().map(e=>`<tr style="${PH_BG[e.phase]||""}"><td>${e.t.slice(5)}</td><td class="l"><b>${esc(e.label)}</b></td><td>${e.kind}</td><td>${e.value??"-"}</td><td>${e.phase}</td></tr>`).join("")||'<tr><td colspan="5">없음</td></tr>'}
+    ${ev.slice().reverse().map(e=>`<tr style="${PH_BG[e.phase]||""}"><td>${e.t.slice(5)}</td><td class="l"><b>${esc(e.label)}</b>${chartBtn(t.farm_id,e.aid,6,e.t)}</td><td>${e.kind}</td><td>${e.value??"-"}</td><td>${e.phase}</td></tr>${chartRow(5)}`).join("")||'<tr><td colspan="5">없음</td></tr>'}
     </table></div></details>
    <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">전체 기간 일별 — 투입 전 · 투입 · 종료 후 (${t.full.length}일)</summary>${dayTable(t.full)}</details>
    ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><a class="ch on" href="/files/trialrep" style="text-decoration:none">제출용 보고서(엑셀) 받기</a></div>

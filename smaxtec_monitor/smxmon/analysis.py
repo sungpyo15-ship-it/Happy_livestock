@@ -444,7 +444,7 @@ def analyze(conn: sqlite3.Connection, as_of: datetime, mapper: AlertTypeMapper, 
             set72[r["alert_type"]].add(r["animal_id"])
             if r["alert_type"] not in health:
                 continue
-            a = by_animal.setdefault(r["animal_id"], {"label": r["animal_label"], "status": r["lactation_status"] or "",
+            a = by_animal.setdefault(r["animal_id"], {"id": r["animal_id"], "label": r["animal_label"], "status": r["lactation_status"] or "",
                                                      "n": 0, "types": defaultdict(int), "last": t})
             a["n"] += 1
             a["types"][mapper.label(r["alert_type"])] += 1

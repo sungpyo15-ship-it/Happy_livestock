@@ -6,6 +6,7 @@ from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.chart import LineChart, Reference
+from openpyxl.utils import get_column_letter
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from .trials import MetricRow, TrialResult
@@ -123,9 +124,9 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
         row = _table(ws, row, hdr3, rows3(r.beh)) + 1
     temp_alert = [m for m in r.alerts if m.key == "TEMP_HIGH"]
     if temp_alert or r.temp:
-        row = _section(ws, row, "3. 체온 — 체온 상승 알림 개체 수 · 알림 당시 체온")
+        row = _section(ws, row, "3. 체온 — 우군 평균 체온 · 체온 상승 알림 개체 수 · 알림 당시 체온")
         row = _table(ws, row, hdr3, rows3(temp_alert, 2) + rows3(r.temp, 2)) + 1
-        _merge_text(ws, row, "체온 상승 알림 = smaXtec 체온 상승·고체온 알림(100두·일당 두수). 알림 당시 체온 = 알림에 함께 기록된 체온값(볼루스·제2위)의 평균. "
+        _merge_text(ws, row, "우군 평균 체온 = smaXtec 대상 그룹 일평균 체온(음수 영향 제외값, 투입 목장만 수집 — 대조 보정 없음, '참고'). 체온 상승 알림 = smaXtec 체온 상승·고체온 알림(100두·일당 두수). 알림 당시 체온 = 알림에 함께 기록된 체온값(볼루스·제2위)의 평균. "
                     "개체별 목록은 '체온알림' 시트.", size=7.5, color="595959", height=24)
         row += 2
     if r.alerts:
@@ -135,7 +136,7 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
     wd = wb.create_sheet(f"{idx}_일별")
     cols = [("날짜", "date", None), ("구분", "phase", None), ("반추(분)", "rum", 0), ("누운 시간(h)", "lying", 1),
             ("누워반추%", "share", 0), ("함께 눕기%", "sync", 0), ("서 있기(h)", "standing", 1), ("이동(h)", "moving", 1),
-            ("체온상승 두수", "temp_n", None), ("체온상승 평균체온℃", "temp_avg", 2), ("반추감소 두수", "rum_n", None),
+            ("우군 평균체온℃", "gtemp", 2), ("체온상승 두수", "temp_n", None), ("체온상승 평균체온℃", "temp_avg", 2), ("반추감소 두수", "rum_n", None),
             ("케토시스 두수", "ket_n", None), ("건강알림 두수", "health_n", None), ("그룹 경보", "group_alarm", None),
             ("고온스트레스", "heat_stress", None)]
     wd["A1"] = f"일별 자료 — {t.farm_name or t.farm_key} · {t.product}"
@@ -169,7 +170,7 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
                 wd.cell(row=i, column=col, value=round(x["rum"]))
             wd.cell(row=i, column=22, value=x["date"][5:])
             wd.cell(row=i, column=23, value=x["temp_n"])
-        row = _section(ws, row, "5. 일별 그래프 — 우군 반추 시간 · 체온 상승 개체 수")
+        row = _section(ws, row, "5. 일별 그래프 — 우군 반추 시간 · 체온 상승 개체 수 · 우군 평균 체온")
         ch = LineChart()
         ch.title, ch.height, ch.width = "우군 반추 시간 (분/일)", 6.5, 17.5
         ch.add_data(Reference(wd, min_col=19, max_col=21, min_row=g0, max_row=g0 + n), titles_from_data=True)
@@ -192,8 +193,28 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
         bc.y_axis.majorGridlines = None
         ws.add_chart(bc, f"A{row}")
         row += 12
-        for c in range(18, 24):
-            wd.column_dimensions[chr(64 + c)].hidden = True
+        if any(x.get("gtemp") is not None for x in r.daily_full):     # 우군 평균 체온(smaXtec 그룹 일평균)
+            for j, h in enumerate(["날짜", "투입 전", "투입 중", "종료 후"], 24):
+                wd.cell(row=g0, column=j, value=h)
+            for i, x in enumerate(r.daily_full, g0 + 1):
+                wd.cell(row=i, column=24, value=x["date"][5:])
+                col = {"투입 전": 25, "투입": 26, "종료 후": 27}.get(x["phase"])
+                if col and x.get("gtemp") is not None:
+                    wd.cell(row=i, column=col, value=round(x["gtemp"], 2))
+            tc = LineChart()
+            tc.title, tc.height, tc.width = "우군 평균 체온 (℃, 그룹 일평균)", 6.0, 17.5
+            tc.add_data(Reference(wd, min_col=25, max_col=27, min_row=g0, max_row=g0 + n), titles_from_data=True)
+            tc.set_categories(Reference(wd, min_col=24, min_row=g0 + 1, max_row=g0 + n))
+            for ser, color in zip(tc.series, ("A6A6A6", "C00000", "ED7D31")):
+                ser.smooth = False
+                ser.graphicalProperties.line.solidFill = color
+                ser.graphicalProperties.line.width = 20000
+            tc.y_axis.majorGridlines = None
+            tc.legend.position = "b"
+            ws.add_chart(tc, f"A{row}")
+            row += 13
+        for c in range(18, 28):
+            wd.column_dimensions[get_column_letter(c)].hidden = True
     # 개체별 체온 상승 알림 시트
     wt = wb.create_sheet(f"{idx}_체온알림")
     wt["A1"] = f"개체별 체온 상승 알림 — {t.farm_name or t.farm_key} ({r.daily_full[0]['date'] if r.daily_full else ''} ~ {r.daily_full[-1]['date'] if r.daily_full else ''})"
@@ -285,6 +306,7 @@ def trial_payload(r: TrialResult) -> dict[str, Any]:
             "temp_events": r.temp_events[-80:],
             "full": [{"d": x["date"][5:].replace("-", "/"), "ph": x["phase"], "rum": None if x["rum"] is None else round(x["rum"]),
                       "lying": None if x["lying"] is None else round(x["lying"], 1), "tn": x["temp_n"],
+                      "gt": None if x.get("gtemp") is None else round(x["gtemp"], 2),
                       "ta": None if x["temp_avg"] is None else round(x["temp_avg"], 2), "rn": x["rum_n"], "hn": x["health_n"],
                       "hs": x["heat_stress"]} for x in r.daily_full],
             "period": [{**x, "rum": None if x["rum"] is None else round(x["rum"]),

@@ -231,3 +231,53 @@ def test_trial_end_date_period(tmp_path):
     assert {f"{idx}_일별", f"{idx}_체온알림"} <= set(wb2.sheetnames)
     texts = [c.value for row in wb2[next(n for n in wb2.sheetnames if "마바" in n)].iter_rows() for c in row if isinstance(c.value, str)]
     assert "1. 결론 요약" in texts and any(x.startswith("3. 체온") for x in texts) and any(x.startswith("5. 일별 그래프") for x in texts)
+
+
+def test_trial_group_temp(tmp_path):
+    """우군 평균 체온: 투입 목장만 하루 한 번 수집 → 투입비교 체온 표·일별·엑셀."""
+    from datetime import timedelta as td
+    from openpyxl import load_workbook
+    from smxmon.collector import _collect_group_temp
+    from smxmon.common import FarmInfo
+    from smxmon.demo import build_demo_trials
+    from smxmon.trials import compute_all
+    from smxmon.trials_report import build_trials_workbook, trial_payload
+    as_of = datetime(2026, 11, 19, 5, 59)
+    build_demo(tmp_path / "d.db", as_of)
+    tp = build_demo_trials(tmp_path / "t.xlsx", as_of)
+
+    class Api:
+        n = 0
+
+        def data_metrics(self, kind, ref):
+            return ["temp_without_drink_cycles", "act"]
+
+        def data_series(self, kind, ref, metrics, start, end, period):
+            Api.n += 1
+            assert kind == "groups" and period == "daily" and metrics == ["temp_without_drink_cycles"]
+            days = (end.date() - start.date()).days + 1
+            return [{"metric": metrics[0], "data": [[f"{start.date() + td(days=i)}T00:00:00+09:00",
+                                                     39.4 - (0.2 if start.date() + td(days=i) >= trial_start else 0)]
+                                                    for i in range(days)]}]
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    with Database(tmp_path / "d.db") as db:
+        from smxmon.trials import load_trials, needed_from
+        t = next(x for x in load_trials(db.conn, tp) if x.farm_name.startswith("마바"))
+        trial_start = t.start
+        farm = FarmInfo(t.farm_id, t.farm_name)
+        _collect_group_temp(Api(), db, farm, as_of, needed_from([t]), True, "Asia/Seoul")
+        n1 = Api.n
+        _collect_group_temp(Api(), db, farm, as_of, needed_from([t]), True, "Asia/Seoul")   # 같은 날 다시 → 조회 없음
+        assert Api.n == n1 > 0
+        db.commit()
+        res = compute_all(db.conn, as_of, mapper, load_toml("rules.toml"), tp)
+    r = next(x for x in res if x.trial.farm_name.startswith("마바"))
+    g = next(m for m in r.temp if m.key == "gtemp")
+    assert abs(g.before - 39.4) < 0.01 and abs(g.after - 39.2) < 0.01 and g.verdict == "참고"
+    p = trial_payload(r)
+    assert any(x["gt"] for x in p["full"])
+    out = build_trials_workbook(res, tmp_path / "o.xlsx")
+    wb = load_workbook(out)
+    wd = wb[next(n for n in wb.sheetnames if n.endswith("_일별") and n.split("_")[0] in
+                 [s.split("_")[0] for s in wb.sheetnames if "마바" in s])]
+    assert "우군 평균체온℃" in [c.value for c in wd[4]]

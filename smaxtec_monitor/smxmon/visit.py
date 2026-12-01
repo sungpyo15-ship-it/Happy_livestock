@@ -123,7 +123,7 @@ def farm_payload(s: FarmSummary, an: Analysis, mapper: AlertTypeMapper, bench: d
                     "drum": r(g.rum_delta), "lying_h": r(g.lying / 60, 1) if g.lying is not None else None,
                     "dlying": r(g.lying_delta), "share": r(g.rum_lying_share), "sync": r(g.sync),
                     "flags": g.flags, "lact": g.lactating} for g in s.behaviour],
-        "animals": [{"label": a["label"], "status": a["status"], "n": a["n"], "types": a["types"],
+        "animals": [{"id": a.get("id"), "label": a["label"], "status": a["status"], "n": a["n"], "types": a["types"],
                      "last": f"{a['last']:%m/%d %H:%M}"} for a in s.top_animals],
         "checklist": [{"topic": t, "text": x} for t, x in checklist(s)],
         "guides": farm_guides(s),

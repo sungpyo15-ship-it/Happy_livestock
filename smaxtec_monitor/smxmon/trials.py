@@ -320,6 +320,8 @@ def _group_daily(conn, farm_id: str, d1: date, d2: date, group_filter: list[str]
             per.setdefault((r["group_id"], r["date"]), {})[r["metric"]] = r["current"]
     daily: dict[date, dict[str, list]] = {}
     for (gid, ds), m in per.items():
+        if m.get("temp") is not None and 37.0 < m["temp"] < 42.0:   # 우군 평균 체온(smaXtec 그룹 일평균, 투입 목장만 수집)
+            daily.setdefault(datetime.strptime(ds, "%Y-%m-%d").date(), {}).setdefault("gtemp", []).append((m["temp"], w[gid]))
         tot = sum(m.get(k, 0) for k in ("moving", "standing", "lying"))
         if tot < 1380 or "rum_standing" not in m or "rum_lying" not in m:
             continue   # 불완전한 날 제외
@@ -411,7 +413,7 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
             v = r["value"] if isinstance(r["value"], (int, float)) and 37 < r["value"] < 43 else None
             if v is not None:
                 temps.setdefault(dd, []).append(v)
-            res.temp_events.append({"t": r["occurred_at"][:16], "label": r["label"], "value": v,
+            res.temp_events.append({"t": r["occurred_at"][:16], "label": r["label"], "aid": r["animal_id"], "value": v,
                                     "kind": "고체온" if r["raw"] == "health_109" else "체온 상승",
                                     "phase": phase(datetime.strptime(dd, "%Y-%m-%d").date())})
     res.temp_events.sort(key=lambda x: x["t"])
@@ -422,13 +424,23 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
         res.daily_full.append({
             "date": dd, "phase": phase(d), "rum": v.get("rum"), "lying": v.get("lying"), "share": v.get("share"),
             "sync": v.get("sync"), "standing": v.get("standing"), "moving": v.get("moving"),
-            "temp_n": cnt(dd, "TEMP_HIGH"), "temp_avg": statistics.mean(temps[dd]) if temps.get(dd) else None,
+            "gtemp": v.get("gtemp"), "temp_n": cnt(dd, "TEMP_HIGH"), "temp_avg": statistics.mean(temps[dd]) if temps.get(dd) else None,
             "rum_n": cnt(dd, "RUMINATION_DROP"), "ket_n": cnt(dd, "KETOSIS"), "health_n": cnt(dd, "_H"),
             "group_alarm": cnt(dd, "GROUP_TEMP") + cnt(dd, "GROUP_RUMINATION"), "heat_stress": cnt(dd, "HEAT_STRESS")})
     res.period = [{"d": x["date"][5:].replace("-", "/"), "phase": x["phase"], "rum": x["rum"], "lying": x["lying"],
-                   "share": x["share"], "health": x["health_n"], "temp_n": x["temp_n"], "temp_avg": x["temp_avg"],
+                   "share": x["share"], "health": x["health_n"], "gtemp": x["gtemp"], "temp_n": x["temp_n"], "temp_avg": x["temp_avg"],
                    "rum_n": x["rum_n"]}
                   for x in res.daily_full if x["phase"] in ("적응", "투입")]
+    # 우군 평균 체온(그룹 일평균): 투입 전 vs 투입 중(vs 종료 후)
+    gt = {ph: [x["gtemp"] for x in res.daily_full if x["gtemp"] is not None and x["phase"] == ph]
+          for ph in ("투입 전", "투입", "종료 후")}
+    if len(gt["투입 전"]) >= 3 and len(gt["투입"]) >= 3:
+        mg = MetricRow("gtemp", "우군 평균 체온(일 평균)", "℃", 0, statistics.mean(gt["투입 전"]),
+                       statistics.mean(gt["투입"]), len(gt["투입 전"]), len(gt["투입"]))
+        if gt["종료 후"]:
+            mg.post, mg.n_post = statistics.mean(gt["종료 후"]), len(gt["종료 후"])
+        mg.p = welch_p(gt["투입 전"], gt["투입"])
+        res.temp.append(mg)
     # 체온 상승 알림의 체온값: 투입 전 vs 투입 중(vs 종료 후)
     tv = {ph: [e["value"] for e in res.temp_events if e["value"] is not None and e["phase"] == ph]
           for ph in ("투입 전", "투입", "종료 후")}

@@ -71,6 +71,43 @@ def _collect_behaviour(api: SmaxtecAPI, db: Database, farm, now: datetime, cfg: 
         log.warning("목장 %s 그룹행동 조회 실패(알림 수집은 정상): %s", farm.name, e)
 
 
+def _collect_group_temp(api: SmaxtecAPI, db: Database, farm, now: datetime, need_from, active: bool, tz: str) -> None:
+    """투입비교 목장만: 우군(그룹) 일평균 체온 (Public API /data/groups) → group_behaviour(metric='temp').
+    하루 한 번 · 처음엔 투입 전 비교기간부터, 이후엔 최근 3일만. 실패해도 수집 계속."""
+    from .charts import METRICS, parse_points, pick
+    today = now.strftime("%Y-%m-%d")
+    if db.get_state(farm.farm_id, "gtemp_day") == today:
+        return
+    done_from = db.get_state(farm.farm_id, "gtemp_from")
+    if not active and done_from is not None and done_from <= str(need_from):
+        return
+    start = need_from if (done_from is None or done_from > str(need_from)) else (now - timedelta(days=3)).date()
+    groups = [r[0] for r in db.conn.execute(
+        "SELECT group_id FROM animal_groups WHERE farm_id=? AND COALESCE(n_animals,0) >= 3", (farm.farm_id,))]
+    n = 0
+    try:
+        for gid in groups[:8]:
+            names = pick(api.data_metrics("groups", gid))
+            metric = names.get("temp") or METRICS["temp"][1][0]
+            raw = api.data_series("groups", gid, [metric], datetime.combine(start, datetime.min.time()), now, "daily")
+            for item in raw or []:
+                if isinstance(item, dict) and str(item.get("metric")) == metric:
+                    for t, v in parse_points(item.get("data"), tz):
+                        if 30 < v < 45:
+                            db.conn.execute(
+                                """INSERT INTO group_behaviour VALUES (?,?,?,?,?,NULL,NULL,?)
+                                   ON CONFLICT(farm_id, group_id, date, metric) DO UPDATE SET current=excluded.current,
+                                     collected_at=excluded.collected_at""",
+                                (farm.farm_id, gid, t[:10], "temp", v, now.strftime("%Y-%m-%d %H:%M:%S")))
+                            n += 1
+        db.set_state(farm.farm_id, "gtemp_day", today)
+        if done_from is None or done_from > str(need_from):
+            db.set_state(farm.farm_id, "gtemp_from", str(need_from))
+        log.info("목장 %s 우군 평균 체온 %d건(그룹 %d)", farm.name, n, len(groups[:8]))
+    except (ApiError, LoginError) as e:
+        log.warning("목장 %s 우군 체온 조회 실패(수집은 정상): %s", farm.name, e)
+
+
 def _collect_api(settings: Settings, db: Database, run_id: int, mapper: AlertTypeMapper,
                  overrides: dict, farm_filter: list[str] | None, stats: dict, errors: list[str]) -> None:
     """공식 API 수집: 목장목록 → (개체목록) → 이벤트. 이벤트는 시점 기록이므로 해제 판정 없음."""
@@ -78,8 +115,18 @@ def _collect_api(settings: Settings, db: Database, run_id: int, mapper: AlertTyp
     behaviour_cfg = load_toml("rules.toml").get("behaviour", {})
     # 투입비교(투입기록.xlsx)에 필요한 과거 행동 데이터 시작일 (최대 120일 전까지)
     from .trials import load_trials, needed_from
+    trial_from: dict[str, tuple] = {}     # 투입비교 목장 → 우군 체온 필요 시작일
     try:
-        need_from = needed_from(load_trials(db.conn, settings.trials_file))
+        trials = load_trials(db.conn, settings.trials_file)
+        need_from = needed_from(trials)
+        today = now_local(settings.timezone).date()
+        for t in trials:
+            if t.error or not t.farm_id:
+                continue
+            f0 = max(needed_from([t]), today - timedelta(days=120))
+            active = not t.end or t.end + timedelta(days=22) >= today     # 종료 후 3주까지 매일, 그 뒤엔 처음 한 번만
+            old = trial_from.get(t.farm_id)
+            trial_from[t.farm_id] = (min(old[0], f0), old[1] or active) if old else (f0, active)
     except Exception as e:  # noqa: BLE001  (투입기록 파일 오류가 수집을 막지 않게)
         log.warning("투입기록.xlsx 읽기 실패: %s", e)
         need_from = None
@@ -133,6 +180,8 @@ def _collect_api(settings: Settings, db: Database, run_id: int, mapper: AlertTyp
             stats["alerts_seen"] += 1
             stats["alerts_new"] += r.action == "new"
         _collect_behaviour(api, db, farm, now, behaviour_cfg, need_from)
+        if farm.farm_id in trial_from:
+            _collect_group_temp(api, db, farm, now, *trial_from[farm.farm_id], settings.timezone)
         db.mark_farm_ok(farm.farm_id, now)
         db.commit()
         stats["farms_ok"] += 1

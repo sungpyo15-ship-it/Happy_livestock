@@ -126,3 +126,72 @@ def test_heat_only_chosen_people_and_no_team(tmp_path):
     got = {e.rsplit("/", 1)[1]: d for e, d in fp.sent}
     assert set(got) == {"lee"}                                   # 최딜러만 · 팀원(관리자)도 안 감
     assert got["lee"]["body"].startswith("가나목장 118 · 11/28 08:10 감지")   # 다라목장(김딜러 거래처)은 없음
+
+
+class FakeChartAPI:
+    calls = 0
+
+    def __init__(self, s):
+        self.s = s
+
+    def data_metrics(self, kind, ref):
+        return ["temp_without_drink_cycles", "temp", "act_index", "rum_index", "water_intake"]
+
+    def data_series(self, kind, ref, metrics, start, end, period):
+        FakeChartAPI.calls += 1
+        assert kind == "animals" and ref == "a1" and period == "hourly" and "temp_without_drink_cycles" in metrics
+        t0 = start.replace(minute=0)
+        temp = [[(t0 + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%S+09:00"), 39.0 + (i % 5) / 10] for i in range(48)]
+        act = [{"ts": (t0 + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%S+09:00"), "value": 10 + i % 7} for i in range(48)]
+        return [{"metric": "temp_without_drink_cycles", "unit": "°C", "data": temp},
+                {"metric": "act_index", "unit": "", "data": act}, {"metric": "rum_index", "data": []}]
+
+
+def test_heat_page_by_farm_and_chart(tmp_path, monkeypatch):
+    """발정 화면: 목장별 요약(접힘) → 개체 → 그래프(smaXtec 시계열, 담당 목장만, 1시간 저장본)."""
+    import smxmon.cloud.web as web
+    from smxmon.cloud.jobs import Runner
+    from smxmon.config import load_settings
+    monkeypatch.setattr(web, "SmaxtecAPI", FakeChartAPI)
+    store = CloudStore(tmp_path / "c", Fernet.generate_key(), ADMIN)
+    me, _ = store.upsert_user(ADMIN, "pw")
+    (store.user_dir(me.uid) / "data").mkdir(parents=True)
+    now = datetime.now()
+    ts = lambda h: (now - timedelta(hours=h)).strftime("%Y-%m-%d %H:%M:%S")  # noqa: E731
+    _db(store.user_dir(me.uid) / "data" / "smaxtec.db",
+        [("f1", "a1", "heat", "HEAT", ts(3), None), ("f1", "a2", "heat", "HEAT", ts(5), None),
+         ("f2", "b7", "heat", "HEAT", ts(2), None)])
+    store.set_contacts("f1", [{"role": "수정사", "name": "박수정", "phone": "010-5555-6666"}], ADMIN, "가나")
+    r1 = store.new_receiver("01055556666", "박수정")
+    base = dataclasses.replace(load_settings(env_file=tmp_path / "none.env"), log_dir=tmp_path / "l")
+    app = web.create_app(store, base, secure_cookie=False, runner=Runner(base, store), verify_login=lambda u, p: 0)
+    app.testing = True
+    c = app.test_client()
+    c.post("/login", data={"username": ADMIN, "password": "pw"})
+    t = c.get("/heat").get_data(as_text=True)
+    assert t.count("<details class='card hf'") == 2 and "목장 2곳" in t and "smxChart(" in t and "function smxDraw" in t
+    assert t.index("다라목장") < t.index("가나목장")                    # 최신 감지 목장 먼저
+    j = c.get("/api/chart?f=f1&a=a1&d=5").get_json()
+    assert set(j["series"]) == {"temp", "act"} and j["series"]["temp"]["pts"][0][1] >= 39.0
+    assert any(m["label"] == "발정" for m in j["marks"])
+    assert c.get("/api/chart?f=f1&a=a1&d=5").get_json().get("cached") and FakeChartAPI.calls == 1   # 1시간 저장본
+    assert c.get("/api/chart?f=f1&a=zz").status_code == 404           # 모르는 개체
+    assert c.get("/api/chart?f=nope&a=a1").status_code == 404
+    c2 = app.test_client()
+    assert c2.get(f"/c/{r1['token']}/chart?f=f1&a=a1&d=5").status_code == 200
+    assert c2.get(f"/c/{r1['token']}/chart?f=f2&a=b7").status_code == 404   # 담당 아닌 목장
+    assert c2.get("/api/chart?f=f1&a=a1").status_code in (302, 401)       # 로그인 필요
+    p = c2.get(f"/c/{r1['token']}/heat").get_data(as_text=True)
+    assert f"/c/{r1['token']}/chart?f=f1" in p and "다라목장" not in p
+
+
+def test_chart_parse_shapes():
+    from smxmon.charts import build, parse_points, pick
+    assert pick(["temp", "act", "rum_index"]) == {"temp": "temp", "act": "act", "rum": "rum_index"}
+    assert pick(["temp_without_drink_cycles", "temp"])["temp"] == "temp_without_drink_cycles"
+    tz = "Asia/Seoul"
+    assert parse_points([["2026-11-28T00:00:00Z", 39.1]], tz) == [["2026-11-28 09:00", 39.1]]
+    assert parse_points({"2026-11-28T09:00:00+09:00": 2}, tz) == [["2026-11-28 09:00", 2.0]]
+    assert parse_points([{"timestamp": 1764288000, "mean": 1.5}], tz)[0][1] == 1.5
+    s = build([{"metric": "temp", "data": [["2026-11-28T00:00:00Z", 39.1], ["2026-11-28T01:00:00Z", 12.0]]}], {"temp": "temp"}, tz)
+    assert len(s["temp"]["pts"]) == 1                                  # 말이 안 되는 체온 제외
