@@ -226,7 +226,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         user, csrf = need_login()
         f = store.user_dir(user.uid) / "reports" / "smaxtec_app.html"
         if f.exists():
-            nav = (' · <a href="/heat" style="color:#fff">발정</a> · <a href="/account" style="color:#fff">계정</a>'
+            nav = (' · <a href="/heat" style="color:#fff">발정</a> · <a href="/trial" style="color:#fff">시험</a> · <a href="/account" style="color:#fff">계정</a>'
                    ' · <a href="/guide" style="color:#fff">사용법</a>')
             if user.status in ("running", "pending"):
                 nav += " · 갱신 중"
@@ -870,11 +870,21 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     # ───────── 개체 그래프 (smaXtec 센서 시계열, 누를 때만 조회) ─────────
     apis: dict[str, SmaxtecAPI] = {}
 
+    def api_for(uid: str):
+        """팀원 계정의 smaXtec 연결(토큰 재사용). 없으면 None."""
+        from .jobs import user_settings
+        s = user_settings(base, store, uid)
+        if s is None:
+            return None, None
+        api = apis.get(uid)
+        if api is None or api.s.password != s.password:
+            api = apis[uid] = SmaxtecAPI(s)
+        return api, s
+
     def chart_response(uids: list[str], farm_id: str, animal_id: str):
         import sqlite3
         from datetime import datetime as _dt
         from ..charts import ChartLimit, animal_chart
-        from .jobs import user_settings
         try:
             days = int(request.args.get("d") or 7)
             center = _dt.strptime(request.args["c"][:16], "%Y-%m-%d %H:%M") if request.args.get("c") else None
@@ -890,12 +900,9 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
                                   "WHERE farm_id=? AND animal_id=? LIMIT 1", (farm_id, animal_id, farm_id, animal_id)).fetchone()
                 if not known:
                     continue
-                s = user_settings(base, store, uid)
-                if s is None:
+                api, s = api_for(uid)
+                if api is None:
                     continue
-                api = apis.get(uid)
-                if api is None or api.s.password != s.password:
-                    api = apis[uid] = SmaxtecAPI(s)
                 try:
                     out = animal_chart(api, c, farm_id, animal_id, store.root / "cache" / "chart", days=days,
                                        center=center, tz=s.timezone)
@@ -1251,5 +1258,9 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     def health():
         return {"ok": True}
 
+    # ───────── 비교시험 앱 (/trial — 별도 화면·별도 홈 화면 앱) ─────────
+    from ..xtrial.web import register as register_trial
+    register_trial(app, store=store, need_login=need_login, check_csrf=check_csrf, user_farms=user_farms,
+                   api_for=api_for, css=CSS)
     return app
 

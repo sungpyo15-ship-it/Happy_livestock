@@ -1,0 +1,228 @@
+"""비교시험 앱: 설계 3가지 계산(가짜 smaXtec), 저장본 재사용, 건강 메시지 비교."""
+import random
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from smxmon.config import load_toml
+from smxmon.normalize import AlertTypeMapper
+from smxmon.xtrial.analysis import compute, phases
+from smxmon.xtrial.fetch import Fetcher
+from smxmon.xtrial.store import XStore
+
+TODAY = date(2026, 12, 1)
+START = date(2026, 11, 10)
+
+
+class FakeAPI:
+    """f1 = 시험 목장(투입 후 반추 +30), f2 = 대조 목장(변화 없음). 개체 t1~t8 시험(+30), c1~c8 대조."""
+    def __init__(self):
+        self.calls = []
+        rnd = random.Random(1)
+        self.noise = {i: rnd.uniform(-6, 6) for i in range(500)}
+
+    def list_groups(self, fid):
+        self.calls.append(("groups", fid))
+        if fid == "f1":
+            return [{"_id": "g1", "name": "착유우 1군", "animal_ids": [f"t{i}" for i in range(1, 9)]},
+                    {"_id": "g9", "name": "건유우", "animal_ids": ["x1", "x2", "x3"]}]
+        return [{"_id": "g2", "name": "착유", "animal_ids": [f"c{i}" for i in range(1, 9)]}]
+
+    def data_metrics(self, kind, ref):
+        return ["temp_without_drink_cycles", "temp", "act_index", "rum_index", "water_intake"]
+
+    def data_series(self, kind, ref, metrics, start, end, period, tz=None):
+        self.calls.append((kind, ref, start.date(), end.date()))
+        assert period == "daily"
+        boost = ref in ("g1",) or ref.startswith("t")
+        out = {m: [] for m in metrics}
+        d = start.date()
+        i = 0
+        while d <= end.date():
+            n = self.noise[(i * 7 + len(ref) * 13 + ord(ref[-1])) % 500]
+            eff = 30 if boost and d >= START + timedelta(days=5) else 0
+            out["rum_index"].append([f"{d}T00:00:00+09:00", 500 + eff + n])
+            out["act_index"].append([f"{d}T00:00:00+09:00", 20 + n / 3])
+            out["temp_without_drink_cycles"].append([f"{d}T00:00:00+09:00", 39.2 + n / 60])
+            out["water_intake"].append([f"{d}T00:00:00+09:00", 90 + n])
+            d += timedelta(days=1)
+            i += 1
+        return [{"metric": m, "unit": "°C" if m.startswith("temp") else "", "data": v} for m, v in out.items()]
+
+
+@pytest.fixture
+def db(tmp_path):
+    from smxmon.db import Database
+    with Database(tmp_path / "s.db") as d:
+        d.conn.execute("INSERT INTO farms VALUES ('f1','시험목장',100,'x','x','x')")
+        d.conn.execute("INSERT INTO farms VALUES ('f2','대조목장',100,'x','x','x')")
+        for i in range(1, 9):
+            d.conn.execute("INSERT INTO animals VALUES ('f1',?,?,?,'착유우','',1,'x')", (f"t{i}", f"KR00{i}", f"10{i}"))
+            d.conn.execute("INSERT INTO animals VALUES ('f1',?,?,?,'착유우','',1,'x')", (f"c{i}", f"KR90{i}", f"20{i}"))
+        # 건강 메시지: 시험 우군은 투입 전 많고 투입 후 적음
+        k = 0
+        for day in range(0, 20):
+            d0 = START - timedelta(days=7) + timedelta(days=day)
+            n = 3 if d0 < START else (0 if day % 3 else 1)
+            for j in range(n):
+                k += 1
+                t = f"{d0} 0{j}:00:00"
+                d.conn.execute("INSERT INTO alerts(farm_id,animal_id,alert_type,alert_type_raw,occurred_at,first_seen_at,last_seen_at,status)"
+                               " VALUES ('f1',?,'TEMP_HIGH','health_104',?,?,?,'event')", (f"t{j + 1}", t, t, t))
+        d.conn.commit()
+        yield d.conn
+
+
+def trial(**k):
+    base = {"name": "효모 시험", "product": "효모배양물", "design": "prepost", "farm": "f1", "start": str(START),
+            "end": "2026-11-24", "adapt": 5, "pre_days": 7, "post_days": 7, "groups": ""}
+    return base | k
+
+
+def test_phases():
+    ph = phases(trial(), TODAY)
+    assert ph["투입 전"] == (date(2026, 11, 3), date(2026, 11, 9)) and ph["적응"] == (START, date(2026, 11, 14))
+    assert ph["투입"] == (date(2026, 11, 15), date(2026, 11, 24)) and ph["종료 후"] == (date(2026, 11, 25), date(2026, 11, 30))
+    ph2 = phases(trial(end=""), TODAY)
+    assert ph2["투입"][1] == date(2026, 11, 30) and ph2["종료 후"] is None
+
+
+def test_prepost_detects_rumination_and_messages(db, tmp_path):
+    api = FakeAPI()
+    xs = XStore(tmp_path / "x.db")
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    r = compute(trial(), Fetcher(api, xs, today=TODAY), db, mapper, TODAY, {"f1": "시험목장"})
+    assert r["arms"][0]["n"] == 8 and "착유우 1군" in r["arms"][0]["desc"] and "건유우" not in r["arms"][0]["desc"]
+    rum = next(m for m in r["metrics"] if m["key"] == "rum")
+    assert 25 < rum["delta"] < 35 and rum["verdict"] == "개선(유의)" and rum["test"]["종료 후"] is not None
+    temp = next(m for m in r["metrics"] if m["key"] == "temp")
+    assert temp["unit"] == "°C" and temp["verdict"] in ("차이 불분명", "증가 경향", "감소 경향")
+    h = r["messages"][0]
+    assert h["name"] == "건강 메시지 전체" and h["test"]["k"]["투입 전"] == 21 and h["verdict"].startswith("개선")
+    assert r["daily"][0]["phase"] == "투입 전" and r["daily"][-1]["phase"] == "종료 후"
+    assert any(e["animal"] == "101" for e in r["events"])
+    n1 = len(api.calls)
+    compute(trial(), Fetcher(api, xs, today=TODAY), db, mapper, TODAY)        # 두 번째: 저장본 사용
+    assert len(api.calls) - n1 <= 1                                            # 최근 2일 재확인 정도만
+
+
+def test_farms_did(db, tmp_path):
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    r = compute(trial(design="farms", test_farms=["f1"], ctrl_farms=["f2"]), Fetcher(FakeAPI(), XStore(tmp_path / "x.db"), today=TODAY),
+                db, mapper, TODAY)
+    rum = next(m for m in r["metrics"] if m["key"] == "rum")
+    assert abs(rum["ctrl_delta"]) < 6 and 22 < rum["net"] < 38 and rum["p"] < 0.05
+    assert [a["key"] for a in r["arms"]] == ["test", "ctrl"]
+
+
+def test_animals_design(db, tmp_path):
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    t = trial(design="animals", test_animals="101 102 103 104 105 106 107 108", ctrl_animals="201,202,203,204,205,206,207,208,999")
+    r = compute(t, Fetcher(FakeAPI(), XStore(tmp_path / "x.db"), today=TODAY), db, mapper, TODAY)
+    assert any("999" in w for w in r["warnings"])
+    rum = next(m for m in r["metrics"] if m["key"] == "rum")
+    assert rum["n_animals"] == {"test": 8, "ctrl": 8} and 22 < rum["net"] < 38 and rum["verdict"] == "개선(유의)"
+    assert len(r["animals"]) == 16 and r["animals"][0]["rum"]["delta"] is not None
+
+
+def test_reports(db, tmp_path):
+    import io
+    from openpyxl import load_workbook
+    from pptx import Presentation
+    from smxmon.xtrial.report import build_pptx, build_xlsx, phase_avg_rows
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    for t in (trial(), trial(design="farms", test_farms=["f1"], ctrl_farms=["f2"])):
+        r = compute(t, Fetcher(FakeAPI(), XStore(tmp_path / f"x{t['design']}.db"), today=TODAY), db, mapper, TODAY)
+        wb = load_workbook(io.BytesIO(build_xlsx(t, r)))
+        assert wb.sheetnames[:3] == ["결과 요약", "보고서표", "그래프"] and "건강 메시지" in wb.sheetnames
+        vals = [c.value for row in wb["결과 요약"].iter_rows() for c in row]
+        assert "개선(유의)" in vals and any(str(v).startswith("• 반추") for v in vals)
+        assert len(wb["그래프"]._charts) == 4
+        prs = Presentation(io.BytesIO(build_pptx(t, r)))
+        texts = [sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame]
+        assert len(prs.slides) == 3 + 4 + 1 + 1 and any("반추 일평균" in x for x in texts)
+        h, rows = phase_avg_rows(r)
+        assert rows[0][0] == "반추" and len(h) == 2 + 3 * len(r["arms"])
+
+
+def test_web_flow(tmp_path, monkeypatch):
+    import dataclasses
+    import re
+    import shutil
+    from cryptography.fernet import Fernet
+    import smxmon.cloud.web as web
+    import smxmon.xtrial.web as xweb
+    from smxmon.cloud.jobs import Runner
+    from smxmon.cloud.store import CloudStore
+    from smxmon.config import load_settings
+
+    class API(FakeAPI):
+        def __init__(self, s):
+            super().__init__()
+            self.s = s
+    monkeypatch.setattr(web, "SmaxtecAPI", API)
+
+    class D(date):
+        @classmethod
+        def today(cls):
+            return TODAY
+    monkeypatch.setattr(xweb, "date", D)
+    import smxmon.xtrial.fetch as xf
+    import smxmon.xtrial.analysis as xa
+    monkeypatch.setattr(xf, "date", D)
+    monkeypatch.setattr(xa, "date", D)
+    store = CloudStore(tmp_path / "c", Fernet.generate_key(), "boss@x.kr")
+    me, _ = store.upsert_user("boss@x.kr", "pw")
+    store.allow("team@x.kr")
+    other, _ = store.upsert_user("team@x.kr", "pw")
+    (store.user_dir(me.uid) / "data").mkdir(parents=True)
+    gen = _make_db(tmp_path)
+    shutil.copy(gen, store.user_dir(me.uid) / "data" / "smaxtec.db")
+    base = dataclasses.replace(load_settings(env_file=tmp_path / "none.env"), log_dir=tmp_path / "l")
+    app = web.create_app(store, base, secure_cookie=False, runner=Runner(base, store), verify_login=lambda u, p: 0)
+    app.testing = True
+    c = app.test_client()
+    c.post("/login", data={"username": "boss@x.kr", "password": "pw"})
+    assert "새 시험 등록" in c.get("/trial").get_data(as_text=True)
+    f = c.get("/trial/new").get_data(as_text=True)
+    csrf = re.search(r'name="csrf" value="([^"]+)"', f).group(1)
+    assert "<option value='시험목장'>" in f
+    bad = c.post("/trial/save", data={"csrf": csrf, "name": "x", "design": "farms", "test_farms": "시험", "ctrl_farms": "없는목장",
+                                      "start": "2026-11-10"}).get_data(as_text=True)
+    assert "없는목장" in bad and "목장을 찾지 못함" in bad
+    r = c.post("/trial/save", data={"csrf": csrf, "name": "효모 시험", "product": "효모", "design": "farms", "test_farms": "시험목장",
+                                    "ctrl_farms": "대조", "start": "2026-11-10", "end": "2026-11-24", "adapt": "5", "pre_days": "7", "post_days": "7"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("?run=1")
+    loc = r.headers["Location"]
+    assert c.get(loc).status_code == 302
+    page = c.get(loc.split("?")[0]).get_data(as_text=True)
+    assert "결론 요약" in page and "개선(유의)" in page and "<svg" in page and "구간 평균 복사" in page and "data-tsv=" in page
+    tid = loc.split("/")[2].split("?")[0]
+    x = c.get(f"/trial/{tid}/report.xlsx")
+    assert x.status_code == 200 and x.data[:2] == b"PK"
+    p = c.get(f"/trial/{tid}/report.pptx")
+    assert p.status_code == 200 and p.data[:2] == b"PK"
+    assert c.get("/trial/manifest.webmanifest").get_json()["start_url"] == "/trial"
+    c2 = app.test_client()
+    c2.post("/login", data={"username": "team@x.kr", "password": "pw"})
+    assert c2.get(f"/trial/{tid}").status_code == 404          # 남의 시험은 안 보임(관리자는 보임)
+    assert c.get("/").status_code in (200, 302)                 # 기존 앱 그대로
+
+
+def _make_db(tmp_path):
+    """웹 시험용 수집 DB 파일 생성(픽스처와 같은 내용)."""
+    from smxmon.db import Database
+    p = tmp_path / "web.db"
+    with Database(p) as d:
+        d.conn.execute("INSERT INTO farms VALUES ('f1','시험목장',100,'x','x','x')")
+        d.conn.execute("INSERT INTO farms VALUES ('f2','대조목장',100,'x','x','x')")
+        for i in range(1, 9):
+            d.conn.execute("INSERT INTO animals VALUES ('f1',?,?,?,'착유우','',1,'x')", (f"t{i}", f"KR00{i}", f"10{i}"))
+        for day in range(0, 20):
+            d0 = START - timedelta(days=7) + timedelta(days=day)
+            for j in range(3 if d0 < START else 0):
+                t = f"{d0} 0{j}:00:00"
+                d.conn.execute("INSERT INTO alerts(farm_id,animal_id,alert_type,alert_type_raw,occurred_at,first_seen_at,last_seen_at,status)"
+                               " VALUES ('f1',?,'TEMP_HIGH','health_104',?,?,?,'event')", (f"t{j + 1}", t, t, t))
+        d.conn.commit()
+    return p

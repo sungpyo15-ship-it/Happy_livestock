@@ -172,11 +172,13 @@ class SmaxtecAPI:
         return [str(m.get("metric")) for m in res if isinstance(m, dict) and m.get("metric")]
 
     def data_series(self, kind: str, ref: str, metrics: list[str], start: datetime, end: datetime,
-                    period: str = "hourly") -> list[dict[str, Any]]:
-        """센서 시계열 원본: [{"metric", "unit", "data"}]. start/end = 현지시간."""
-        return self._request("GET", f"/data/{kind}/{ref}.json", base=self.public_base, attempts=2, params={
-            "metrics": metrics, "from_date": self._utc(start), "to_date": self._utc(end),
-            "timestamp_format": "iso", "aggregation_period": period}) or []
+                    period: str = "hourly", tz: str | None = None) -> list[dict[str, Any]]:
+        """센서 시계열 원본: [{"metric", "unit", "data"}]. start/end = 현지시간. tz = 일 단위 묶음 기준 시간대."""
+        params = {"metrics": metrics, "from_date": self._utc(start), "to_date": self._utc(end),
+                  "timestamp_format": "iso", "aggregation_period": period}
+        if tz:
+            params["timezone"] = tz
+        return self._request("GET", f"/data/{kind}/{ref}.json", base=self.public_base, attempts=2, params=params) or []
 
     def list_events(self, org_id: str, since: datetime) -> list[ApiEvent]:
         """since(현지시간) 이후 발생 이벤트. 결과는 현지시간으로 변환."""

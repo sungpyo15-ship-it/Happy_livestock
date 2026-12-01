@@ -27,7 +27,7 @@ import os, shutil, sqlite3, sys
 src, dst = sys.argv[1], sys.argv[2]
 n_db = 0
 for root, dirs, files in os.walk(src):
-    dirs[:] = [d for d in dirs if d not in ("reports", "logs", "__pycache__")]
+    dirs[:] = [d for d in dirs if d not in ("reports", "logs", "__pycache__", "cache")]
     rel = os.path.relpath(root, src)
     for f in files:
         if f.endswith(("-wal", "-shm", "-journal")):
