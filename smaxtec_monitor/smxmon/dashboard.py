@@ -705,25 +705,28 @@ function rumChart(t){
   const W=320,H=110,vals=pts.map(x=>x[1]),mn=Math.min(...vals)-5,mx=Math.max(...vals)+5,n=t.rum.length;
   const X=i=>8+i*(W-16)/Math.max(1,n-1), Y=v=>H-8-(v-mn)/(mx-mn)*(H-24);
   const idx = d => t.rum.findIndex(x=>x[0]==d);
-  const bi=t.before?idx(t.before[1]):-1, ai=t.after?idx(t.after[0]):-1;
+  const bi=t.before?idx(t.before[1]):-1, ai=t.after?idx(t.after[0]):-1, pi=t.post?idx(t.post[0]):-1;
   const seg=(from,to)=>t.rum.map((x,i)=>[i,x[1]]).filter(([i,v])=>i>=from&&i<=to&&v!=null).map(([i,v])=>`${X(i)},${Y(v)}`).join(" ");
   return `<svg viewBox="0 0 ${W} ${H+14}" width="100%" style="max-width:520px;display:block" role="img" aria-label="일별 반추 시간">
    ${ai>0?`<rect x="${X(bi)}" y="4" width="${X(ai)-X(bi)}" height="${H-12}" fill="currentColor" opacity=".06"/>`:""}
    <polyline points="${seg(0,bi)}" fill="none" stroke="var(--sub)" stroke-width="2"/>
-   <polyline points="${seg(ai,n-1)}" fill="none" stroke="var(--navy)" stroke-width="2.5"/>
+   <polyline points="${seg(ai,pi>0?pi-1:n-1)}" fill="none" stroke="var(--navy)" stroke-width="2.5"/>
+   ${pi>0?`<polyline points="${seg(pi,n-1)}" fill="none" stroke="var(--high)" stroke-width="2" stroke-dasharray="4 3"/>
+     <line x1="${X(pi)}" x2="${X(pi)}" y1="4" y2="${H-8}" stroke="currentColor" opacity=".25"/>
+     <text x="${X(pi)}" y="12" font-size="10" fill="currentColor" opacity=".7" text-anchor="middle">종료</text>`:""}
    <text x="8" y="12" font-size="10" fill="currentColor" opacity=".7">${Math.round(mx)}분</text>
    <text x="8" y="${H-10}" font-size="10" fill="currentColor" opacity=".7">${Math.round(mn)}분</text>
    <text x="8" y="${H+12}" font-size="10" fill="currentColor" opacity=".7">${t.rum[0][0]}</text>
    ${ai>0?`<text x="${X(ai)}" y="${H+12}" font-size="10" fill="currentColor" opacity=".7" text-anchor="middle">투입후 ${t.rum[ai][0]}</text>`:""}
    <text x="${W-8}" y="${H+12}" font-size="10" fill="currentColor" opacity=".7" text-anchor="end">${t.rum[n-1][0]}</text></svg>
-   <div class="note">회색 = 투입 전 · 남색 = 투입 후 · 음영 = 적응기간(비교 제외)</div>`;
+   <div class="note">회색 = 투입 전 · 남색 = 투입 ${t.end?"기간":"후"} · 음영 = 적응기간(비교 제외)${t.post?" · 주황 점선 = 종료 후":""}</div>`;
 }
 function metricTable(ms, cnt){
   const k = cnt?2:1;
   return `<div class="scroll"><table class="tbl" style="table-layout:fixed"><colgroup><col style="width:30%"><col style="width:30%"><col></colgroup>
   <tr><th class="l">지표</th><th>투입 전 → 후</th><th class="l">순효과 · 판정</th></tr>
   ${ms.map(m=>`<tr><td class="l" style="white-space:normal">${esc(m.name)}<br><small style="color:var(--sub)">${esc(m.unit)}</small></td>
-   <td style="white-space:normal">${f1(m.before,k)} → <b>${f1(m.after,k)}</b><br><small style="color:var(--sub)">${s1(m.delta,k)}${cnt?` · ${m.nb}→${m.na}두일`:""}</small></td>
+   <td style="white-space:normal">${f1(m.before,k)} → <b>${f1(m.after,k)}</b>${m.post!=null?` → <span style="color:var(--high)">${f1(m.post,k)}</span>`:""}<br><small style="color:var(--sub)">${s1(m.delta,k)}${cnt?` · ${m.nb}→${m.na}두일`:""}${m.post!=null?" · 주황=종료 후":""}</small></td>
    <td class="l" style="white-space:normal"><b>${s1(m.net ?? m.delta,k)}</b> <span style="color:${VC[m.verdict]||'var(--sub)'};font-weight:${VC[m.verdict]?700:400}">${esc(m.verdict)}</span>
    <br><small style="color:var(--sub)">${m.ctrl==null?"대조 없음":`대조 ${s1(m.ctrl,k)}(${m.ctrl_n}곳)`} · p ${pv(m.p)}</small></td></tr>`).join("")}</table></div>`;
 }
@@ -732,12 +735,16 @@ function trialCard(t){
   return `<div class="box" style="margin-bottom:14px"><div class="row"><div><div class="name">${esc(t.farm)}</div>
    <div style="font-weight:700;color:var(--navy)">${esc(t.product)}${t.kind?` <small style="color:var(--sub)">[${esc(t.kind)}]</small>`:""}</div></div>
    ${t.farm_id?`<button class="back" style="display:block" onclick="go('${t.farm_id}')">목장 ›</button>`:""}</div>
-   <div class="meta">시작 ${t.start}${t.before?` · 비교: 전 ${t.before[0]}~${t.before[1]} vs 후 ${t.after[0]}${t.after[1]?"~"+t.after[1]:"부터"} (적응 ${t.adapt}일 제외)`:""}</div>
+   <div class="meta">${t.end?`<b>투입 기간 ${t.start.slice(5)} ~ ${t.end.slice(5)}</b>`:`시작 ${t.start}`}${t.before?` · 비교: 전 ${t.before[0]}~${t.before[1]} vs ${t.end?"투입 중":"후"} ${t.after[0]}${t.after[1]?"~"+t.after[1]:"부터"} (적응 ${t.adapt}일 제외)`:""}${t.post?` · 종료 후 ${t.post[0]}~${t.post[1]}`:""}</div>
    <div class="meta">대상: ${esc(t.groups.join(", ")||"-")} · 상태: <b>${esc(t.status)}</b>${t.memo?` · ${esc(t.memo)}`:""}</div>
    ${done?`<ul class="hl" style="margin-top:8px">${t.summary.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
    ${rumChart(t)}
    ${t.beh.length?`<h2>그룹 행동 (일 평균)</h2>${metricTable(t.beh,false)}`:""}
    ${t.alerts.length?`<h2>건강알림 (100두·일당 두수)</h2>${metricTable(t.alerts,true)}`:""}`:""}
+   ${(t.period||[]).length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">투입 기간만 따로 보기 — 일별 ${t.period.length}일</summary>
+    <div class="scroll" style="margin-top:6px"><table class="tbl"><tr><th>날짜</th><th>구분</th><th>반추(분)</th><th>누운(h)</th><th>누워반추%</th><th>건강알림 두수</th></tr>
+    ${t.period.map(x=>`<tr style="${x.phase=="적응"?"color:var(--sub)":""}"><td>${x.d}</td><td>${x.phase}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.share??"-"}</td><td>${x.health}</td></tr>`).join("")}
+    </table></div><div class="note">적응 = 투입 직후 비교에서 빼는 기간 · 반추·누운 시간은 대상 그룹 평균 · 건강알림 = 그날 알림 난 개체 수(목장 전체)</div></details>`:""}
   </div>`;
 }
 function trialTab(){

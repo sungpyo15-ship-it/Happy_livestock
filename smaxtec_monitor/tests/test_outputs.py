@@ -181,3 +181,42 @@ def test_dhi_upload_and_link(tmp_path):
     from smxmon.report import build_excel
     out = build_excel(an, AlertTypeMapper(load_toml("alert_types.toml")), load_toml("rules.toml"), tmp_path / "r.xlsx")
     assert openpyxl.load_workbook(out)["검정성적"]["A5"].value
+
+
+def test_trial_end_date_period(tmp_path):
+    """종료일: 투입 기간(시작+적응~종료)만 비교, 투입 기간 일별, 종료 후 구간, 잘못된 종료일 오류."""
+    from openpyxl import load_workbook
+    from smxmon.demo import build_demo_trials
+    from smxmon.trials import compute_all
+    from smxmon.trials_report import build_trials_workbook, trial_payload
+    as_of = datetime(2026, 11, 19, 5, 59)
+    build_demo(tmp_path / "d.db", as_of)
+    tp = build_demo_trials(tmp_path / "t.xlsx", as_of)
+    wb = load_workbook(tp)
+    ws = wb.active
+    assert ws.cell(row=1, column=9).value.startswith("종료일")
+    start = ws.cell(row=3, column=2).value                    # 마바(21일 전 시작)
+    from datetime import timedelta as td
+    ws.cell(row=3, column=9, value=start + td(days=14))       # 14일간 투입 → 종료 후 6일
+    ws.append(["다라", start, "잘못된 종료일", "첨가제", "", 21, 7, "", start - td(days=3)])
+    wb.save(tp)
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    with Database(tmp_path / "d.db") as db:
+        res = compute_all(db.conn, as_of, mapper, load_toml("rules.toml"), tp)
+    r = next(x for x in res if x.trial.farm_name.startswith("마바"))
+    s0 = r.trial.start
+    ad = r.trial.adapt                                         # 데모 적응기간 5일
+    plen = 15 - ad
+    assert r.after == (s0 + td(days=ad), s0 + td(days=14)) and r.before == (s0 - td(days=plen), s0 - td(days=1))   # 같은 길이
+    assert r.status.startswith("완료 — 투입 기간") and r.post and r.post[0] == s0 + td(days=15)
+    assert len(r.period) == 15 and r.period[0]["phase"] == "적응" and r.period[-1]["phase"] == "투입"
+    rum = next(m for m in r.beh if m.key == "rum")
+    assert rum.post is not None and rum.n_post >= 3
+    assert any(s.startswith("종료 후") for s in r.summary)
+    p = trial_payload(r)
+    assert p["end"] and p["post"] and len(p["period"]) == 15
+    bad = next(x for x in res if x.trial.product == "잘못된 종료일")
+    assert bad.status.startswith("입력 오류: 종료일이 시작일보다 앞섬")
+    out = build_trials_workbook(res, tmp_path / "o.xlsx")
+    texts = [c.value for w in load_workbook(out).worksheets for row in w.iter_rows() for c in row if isinstance(c.value, str)]
+    assert any(t.startswith("투입 기간 일별") for t in texts) and any(t.startswith("종료 후") for t in texts)

@@ -73,7 +73,7 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
         ws.column_dimensions[col].width = w
     _merge_text(ws, 1, f"사료·첨가제 투입 전후 비교 | {t.farm_name or t.farm_key}", bold=True, size=14, height=22)
     _merge_text(ws, 2, f"{t.product}" + (f"  [{t.kind}]" if t.kind else ""), bold=True, size=11, color=NAVY, height=18)
-    info = f"시작일 {t.start:%Y-%m-%d}"
+    info = f"시작일 {t.start:%Y-%m-%d}" + (f" · 종료일 {t.end:%Y-%m-%d}" if t.end else "")
     if r.before and r.after:
         aft = f"{r.after[0]:%m/%d}~{r.after[1]:%m/%d}" if r.after[1] >= r.after[0] else f"{r.after[0]:%m/%d}부터"
         info += (f" · 비교: 투입 전 {r.before[0]:%m/%d}~{r.before[1]:%m/%d} vs 투입 후 {aft}"
@@ -94,6 +94,18 @@ def add_trial_sheet(wb: Workbook, r: TrialResult, idx: int):
     if r.alerts:
         row = _section(ws, row, "3. 건강알림 (100두·일당 알림 두수, 괄호 = 기간 중 두수·일 합계)")
         row = _table(ws, row, HDR, _metric_rows(r.alerts, counts=True))
+        row += 1
+    if r.post and (r.beh or r.alerts):
+        row = _section(ws, row, f"종료 후 ({r.post[0]:%m/%d}~{r.post[1]:%m/%d}) — 투입 전 · 투입 중 · 종료 후")
+        row = _table(ws, row, ["지표", "단위", "투입 전", "투입 중", "종료 후", "", "", "", "", ""],
+                     [[m.name, m.unit, _fmt(m.before, 2 if m.unit.startswith("두") else 1), _fmt(m.after, 2 if m.unit.startswith("두") else 1),
+                       _fmt(m.post, 2 if m.unit.startswith("두") else 1), "", "", "", "", ""] for m in r.beh + r.alerts])
+        row += 1
+    if r.period:
+        row = _section(ws, row, f"투입 기간 일별 ({t.start:%m/%d}~{r.period[-1]['d']}, 적응 {t.adapt}일 표시)")
+        row = _table(ws, row, ["날짜", "구분", "반추(분)", "누운(h)", "누워반추%", "건강알림 두수", "", "", "", ""],
+                     [[x["d"], x["phase"], _fmt(x["rum"], 0), _fmt(x["lying"], 1), _fmt(x["share"], 0), x["health"], "", "", "", ""]
+                      for x in r.period])
         row += 1
     if any(v is not None for _, v in r.daily_rum):
         row = _section(ws, row, "4. 일별 반추 시간 (분/일) — 투입 전 vs 투입 후")
@@ -193,10 +205,15 @@ def trial_payload(r: TrialResult) -> dict[str, Any]:
     def m(x: MetricRow):
         return {"name": x.name, "unit": x.unit, "before": x.before, "after": x.after, "delta": x.delta, "pct": x.pct,
                 "p": x.p, "ctrl": x.ctrl, "ctrl_n": x.ctrl_n, "net": x.net, "verdict": x.verdict,
-                "nb": x.n_before, "na": x.n_after}
+                "nb": x.n_before, "na": x.n_after, "post": x.post, "np": x.n_post}
     t = r.trial
     return {"farm": t.farm_name or t.farm_key, "farm_id": t.farm_id, "product": t.product, "kind": t.kind,
             "start": f"{t.start:%Y-%m-%d}" if t.start.year > 1 else "-", "adapt": t.adapt, "days": t.days,
+            "end": f"{t.end:%Y-%m-%d}" if t.end else None,
+            "post": [f"{d:%m/%d}" for d in r.post] if r.post else None,
+            "period": [{**x, "rum": None if x["rum"] is None else round(x["rum"]),
+                        "lying": None if x["lying"] is None else round(x["lying"], 1),
+                        "share": None if x["share"] is None else round(x["share"])} for x in r.period],
             "status": r.status, "groups": r.groups, "herd": r.herd, "memo": t.memo,
             "before": [f"{d:%m/%d}" for d in r.before] if r.before else None,
             "after": ([f"{r.after[0]:%m/%d}", f"{r.after[1]:%m/%d}" if r.after[1] >= r.after[0] else None]

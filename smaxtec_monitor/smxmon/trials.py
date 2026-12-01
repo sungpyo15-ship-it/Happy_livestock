@@ -23,7 +23,7 @@ from .normalize import AlertTypeMapper
 
 TRIALS_FILE = BASE_DIR / "투입기록.xlsx"
 HEADERS = ["목장(이름 일부 또는 ID)", "시작일", "제품·변경 내용", "구분", "대상그룹(쉼표, 비우면 착유우)",
-           "비교기간(일)", "적응기간(일)", "메모"]
+           "비교기간(일)", "적응기간(일)", "메모", "종료일(선택 — 비우면 진행 중)"]
 
 # (키, 이름, 단위, 좋은 방향 +1/-1/0)
 BEH_METRICS = [("rum", "반추", "분/일", 1), ("lying", "누운 시간", "시간/일", 1), ("share", "누워반추 비율", "%", 1),
@@ -118,6 +118,7 @@ class Trial:
     days: int = 21
     adapt: int = 7
     memo: str = ""
+    end: date | None = None          # 종료일(넣으면 투입 기간 = 시작일+적응 ~ 종료일만 비교)
     farm_id: str | None = None
     farm_name: str = ""
     error: str = ""
@@ -137,10 +138,10 @@ def ensure_template(path: Path = TRIALS_FILE) -> Path:
         c.fill = PatternFill("solid", fgColor="1F4E78")
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.append(["예시) 봉석", "2026-11-01", "예시) 효모배양물 50g/두/일", "첨가제", "착유우", 21, 7,
-               "← 이 줄처럼 아래에 입력. '예시'로 시작하는 줄은 무시됨"])
+               "← 이 줄처럼 아래에 입력. '예시'로 시작하는 줄은 무시됨", "2026-11-30"])
     for c in ws[2]:
         c.font = Font(name="맑은 고딕", color="808080", italic=True)
-    for col, w in zip("ABCDEFGH", [22, 12, 30, 10, 26, 11, 11, 40]):
+    for col, w in zip("ABCDEFGHI", [22, 12, 30, 10, 26, 11, 11, 40, 16]):
         ws.column_dimensions[col].width = w
     ws.row_dimensions[1].height = 32
     ws.freeze_panes = "A2"
@@ -154,6 +155,8 @@ def ensure_template(path: Path = TRIALS_FILE) -> Path:
         "대상그룹: smaXtec 그룹 이름 일부, 여러 개면 쉼표 (비우면 '착유' 그룹 자동 선택)",
         "비교기간: 투입 전·후 각각 며칠씩 비교할지 (기본 21일, 7~42일 권장)",
         "적응기간: 투입 직후 제외할 일수 (기본 7일 — 반추위 적응 기간)",
+        "종료일(선택): 투입을 끝낸 날. 넣으면 '시작일+적응기간 ~ 종료일'(투입 기간)만 따로 계산하고",
+        "  같은 길이의 투입 전 기간과 비교, 종료 후에는 원래대로 돌아갔는지(종료 후)도 함께 보여 줌. 비우면 '비교기간' 방식",
         "",
         "■ 결과: 매일 리포트 만들 때 자동 계산 → 앱 '투입비교' 탭, reports\\투입비교_날짜.xlsx",
         "  투입 후 데이터가 7일 이상 쌓여야 계산됩니다 (진행 중이면 '진행중' 표시)",
@@ -190,18 +193,25 @@ def load_trials(conn: sqlite3.Connection, path: Path = TRIALS_FILE) -> list[Tria
     farms = [(r["farm_id"], r["name"]) for r in conn.execute("SELECT farm_id, name FROM farms")]
     out: list[Trial] = []
     for i, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-        row = list(row) + [None] * 8
+        row = list(row) + [None] * 9
         key = str(row[0] or "").strip()
         if not key or key.startswith("예시"):
             continue
         t = Trial(i, key, _to_date(row[1]) or date.min, str(row[2] or "").strip(), str(row[3] or "").strip(),
                   [g.strip() for g in str(row[4] or "").replace("，", ",").split(",") if g.strip()],
                   int(row[5]) if str(row[5] or "").strip().isdigit() else 21,
-                  int(row[6]) if str(row[6] or "").strip().isdigit() else 7, str(row[7] or "").strip())
+                  int(row[6]) if str(row[6] or "").strip().isdigit() else 7, str(row[7] or "").strip(), _to_date(row[8]))
         if t.start == date.min:
             t.error = "시작일을 읽을 수 없음(예: 2026-11-01)"
         t.days = max(5, min(60, t.days))
         t.adapt = max(0, min(30, t.adapt))
+        if row[8] not in (None, "") and t.end is None:
+            t.error = t.error or "종료일을 읽을 수 없음(예: 2026-11-30)"
+        elif t.end and t.start != date.min:
+            if t.end < t.start:
+                t.error = t.error or "종료일이 시작일보다 앞섬"
+            elif (t.end - t.start).days + 1 - t.adapt < 7:
+                t.error = t.error or f"투입 기간이 너무 짧음(적응 {t.adapt}일 빼고 7일 이상 필요)"
         hit = [f for f in farms if f[0] == key] or [f for f in farms if key in f[1]]
         if len(hit) == 1:
             t.farm_id, t.farm_name = hit[0]
@@ -215,7 +225,12 @@ def load_trials(conn: sqlite3.Connection, path: Path = TRIALS_FILE) -> list[Tria
 
 def needed_from(trials: list[Trial]) -> date | None:
     ok = [t for t in trials if not t.error]
-    return min((t.start - timedelta(days=t.days + 3) for t in ok), default=None)
+    return min((t.start - timedelta(days=max(t.days, _period_len(t)) + 3) for t in ok), default=None)
+
+
+def _period_len(t: "Trial") -> int:
+    """종료일이 있으면 투입 기간(적응 제외) 길이, 없으면 0."""
+    return max(0, (t.end - t.start).days + 1 - t.adapt) if t.end else 0
 
 
 # ───────────────────────── 계산 ─────────────────────────
@@ -229,6 +244,8 @@ class MetricRow:
     after: float | None
     n_before: int = 0
     n_after: int = 0
+    post: float | None = None        # 종료 후(종료일이 있을 때)
+    n_post: int = 0
     p: float | None = None
     ctrl: float | None = None        # 대조 목장 변화(중앙값)
     ctrl_n: int = 0
@@ -273,6 +290,8 @@ class TrialResult:
     beh: list[MetricRow] = field(default_factory=list)
     alerts: list[MetricRow] = field(default_factory=list)
     daily_rum: list[tuple[str, float | None]] = field(default_factory=list)   # 그래프용 (날짜, 반추)
+    post: tuple[date, date] | None = None          # 종료 후 비교 구간
+    period: list[dict[str, Any]] = field(default_factory=list)   # 투입 기간 일별(시작일~종료일)
     summary: list[str] = field(default_factory=list)
 
 
@@ -332,22 +351,47 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
         res.status = "입력 오류: " + t.error
         return res
     last_full = as_of.date() - timedelta(days=1)
-    b1, b2 = t.start - timedelta(days=t.days), t.start - timedelta(days=1)
     a1 = t.start + timedelta(days=t.adapt)
-    a2 = min(a1 + timedelta(days=t.days - 1), last_full)
+    plen = _period_len(t)
+    n = min(90, max(7, plen)) if t.end else t.days                 # 비교 길이(종료일 있으면 투입 기간과 같은 길이)
+    b1, b2 = t.start - timedelta(days=n), t.start - timedelta(days=1)
+    a2 = min(t.end if t.end else a1 + timedelta(days=t.days - 1), last_full)
     res.before, res.after = (b1, b2), (a1, a2)
+    p1 = p2 = None
+    if t.end and t.end < last_full:                                  # 종료 후 — 원래대로 돌아갔나
+        p1, p2 = t.end + timedelta(days=1), min(t.end + timedelta(days=min(n, 21)), last_full)
+        res.post = (p1, p2)
+    total = plen if t.end else t.days
     if a1 > last_full or (a2 - a1).days + 1 < 7:
         have = max(0, (last_full - a1).days + 1)
-        res.status = f"진행중 — 투입 후 데이터 {have}/{t.days}일 (7일 이상 쌓이면 계산, 적응기간 {t.adapt}일 제외)"
+        res.status = f"진행중 — 투입 후 데이터 {have}/{total}일 (7일 이상 쌓이면 계산, 적응기간 {t.adapt}일 제외)"
         return res
-    res.status = "완료" if (a2 - a1).days + 1 >= t.days else f"진행중 — 투입 후 {(a2 - a1).days + 1}/{t.days}일 반영"
+    got = (a2 - a1).days + 1
+    if t.end:
+        res.status = (f"완료 — 투입 기간 {a1:%m/%d}~{t.end:%m/%d} ({plen}일)" if a2 >= t.end
+                      else f"투입 중 — {got}/{plen}일 반영 (종료일 {t.end:%m/%d})")
+    else:
+        res.status = "완료" if got >= t.days else f"진행중 — 투입 후 {got}/{t.days}일 반영"
     lact = [k.lower() for k in rules.get("behaviour", {}).get("lactating_keywords", ["착유"])]
     health = set(mapper.codes("health")) - (set() if rules.get("features", {}).get("ph", True) else {"PH_LOW"})
 
     # 이 목장 행동
-    daily, res.groups = _group_daily(conn, t.farm_id, b1, a2, t.groups, lact)
+    last_day = p2 or a2
+    daily, res.groups = _group_daily(conn, t.farm_id, b1, last_day, t.groups, lact)
     res.daily_rum = [(f"{d:%m/%d}", daily.get(d, {}).get("rum")) for d in
-                     (b1 + timedelta(days=i) for i in range((a2 - b1).days + 1))]
+                     (b1 + timedelta(days=i) for i in range((last_day - b1).days + 1))]
+    # 투입 기간 일별(시작일~종료일, 적응기간 포함 표시) — 앱·엑셀 '투입 기간 따로 보기'
+    hrows = conn.execute(
+        f"SELECT substr(occurred_at,1,10) d, COUNT(DISTINCT animal_id) n FROM alerts WHERE farm_id=? AND occurred_at >= ? "
+        f"AND occurred_at < ? AND alert_type IN ({','.join('?' * len(health))}) GROUP BY d",
+        (t.farm_id, f"{t.start} 00:00:00", f"{a2 + timedelta(days=1)} 00:00:00", *health)).fetchall()
+    hmap = {r["d"]: r["n"] for r in hrows}
+    for i in range((a2 - t.start).days + 1):
+        d = t.start + timedelta(days=i)
+        v = daily.get(d, {})
+        res.period.append({"d": f"{d:%m/%d}", "phase": "적응" if d < a1 else "투입",
+                           "rum": v.get("rum"), "lying": v.get("lying"), "share": v.get("share"),
+                           "health": hmap.get(f"{d}", 0)})
 
     # 대조: 같은 날짜의 다른 목장(착유 그룹) 값 → 일별 중앙값 시계열 (차이의 차이 = DiD)
     others = [r["farm_id"] for r in conn.execute("SELECT farm_id FROM farms WHERE farm_id != ?", (t.farm_id,))]
@@ -379,6 +423,9 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
         ad = [d for d in daily if a1 <= d <= a2 and k in daily[d]]
         m = MetricRow(k, name, unit, good, statistics.mean(daily[d][k] for d in bd) if bd else None,
                       statistics.mean(daily[d][k] for d in ad) if ad else None, len(bd), len(ad))
+        if p1:
+            pd_ = [d for d in daily if p1 <= d <= p2 and k in daily[d]]
+            m.post, m.n_post = (statistics.mean(daily[d][k] for d in pd_) if pd_ else None), len(pd_)
         cbd = [d for d in bd if k in ctrl.get(d, {})]
         cad = [d for d in ad if k in ctrl.get(d, {})]
         if len(cbd) >= 3 and len(cad) >= 3:
@@ -395,6 +442,9 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
         for k, name in ALERT_METRICS:
             m = MetricRow(k, name, "두/100두·일", -1, cb[k] / nb / res.herd * 100, ca[k] / na / res.herd * 100,
                           cb[k], ca[k])
+            if p1:
+                cp = _alert_counts(conn, t.farm_id, p1, p2, health)
+                m.post, m.n_post = cp[k] / ((p2 - p1).days + 1) / res.herd * 100, cp[k]
             if ctrl_herd and cb_sum[k] > 0 and ca_sum[k] > 0:
                 m.ctrl = (ca_sum[k] / na - cb_sum[k] / nb) / ctrl_herd * 100
                 m.ctrl_n = ctrl_farms
@@ -412,6 +462,13 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
             res.summary.append(f"{m.name}: {m.before:.1f} → {m.after:.1f} ({d}{net}{pv}) — {m.verdict}")
     if not res.summary:
         res.summary.append("투입 전후로 뚜렷한 차이가 확인되지 않음(기간 연장 또는 대상 그룹 확인)")
+    if res.post:
+        rum = next((m for m in res.beh if m.key == "rum"), None)
+        if rum and None not in (rum.before, rum.after, rum.post) and rum.after != rum.before:
+            back = (rum.post - rum.after) / (rum.before - rum.after) * 100 if rum.after != rum.before else 0
+            res.summary.append(f"종료 후({res.post[0]:%m/%d}~{res.post[1]:%m/%d}) 반추 {rum.after:.0f} → {rum.post:.0f}분"
+                               + (" — 투입 전 수준으로 돌아감(효과가 투입에 따른 것일 가능성↑)" if back >= 50
+                                  else " — 투입 중 수준 유지(다른 요인도 함께 검토)"))
     if not res.groups:
         res.summary.append("⚠ 대상 그룹 행동 데이터 없음 — 그룹 이름 확인(투입기록.xlsx '대상그룹')")
     return res
