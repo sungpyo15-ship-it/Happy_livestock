@@ -12,6 +12,7 @@ if grep -q '^long_days' "$APP/config/rules.toml" 2>/dev/null; then ok "최신(12
 if grep -q 'monthTable' "$APP/smxmon/dashboard.py" 2>/dev/null; then ok "누적·월별 종류별 펼침 포함"; else ng "종류별 펼침 없음 → sudo smxmon-update"; fi
 if [ -f "$APP/config/actions.toml" ]; then ok "조치 가이드 포함"; else ng "조치 가이드 없음 → sudo smxmon-update"; fi
 if grep -q 'dispatch_cc' "$APP/smxmon/cloud/web.py" 2>/dev/null; then ok "최신(보낸 업무요청 보기·사본 받기·아이폰 알림 이동 포함)"; else ng "이전 버전 → sudo smxmon-update"; fi
+if grep -q '_period_len' "$APP/smxmon/trials.py" 2>/dev/null && [ -f "$APP/smxmon/heat.py" ]; then ok "최신(발정 알림·투입비교 종료일 포함)"; else ng "이전 버전 → sudo smxmon-update"; fi
 if [ -f "$APP/smxmon/validate.py" ]; then ok "판정 검증 도구 포함 (sudo smxmon-validate)"; else ng "판정 검증 없음 → sudo smxmon-update 두 번"; fi
 echo "    코드 설치 시각: $(stat -c %y "$APP/config/rules.toml" 2>/dev/null | cut -d. -f1)"
 
