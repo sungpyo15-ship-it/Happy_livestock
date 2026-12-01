@@ -13,6 +13,7 @@ if grep -q 'monthTable' "$APP/smxmon/dashboard.py" 2>/dev/null; then ok "누적�
 if [ -f "$APP/config/actions.toml" ]; then ok "조치 가이드 포함"; else ng "조치 가이드 없음 → sudo smxmon-update"; fi
 if grep -q 'dispatch_cc' "$APP/smxmon/cloud/web.py" 2>/dev/null; then ok "최신(보낸 업무요청 보기·사본 받기·아이폰 알림 이동 포함)"; else ng "이전 버전 → sudo smxmon-update"; fi
 if grep -q '_period_len' "$APP/smxmon/trials.py" 2>/dev/null && [ -f "$APP/smxmon/heat.py" ]; then ok "최신(발정 알림·투입비교 종료일 포함)"; else ng "이전 버전 → sudo smxmon-update"; fi
+if [ -f "$APP/smxmon/charts.py" ]; then ok "최신(개체 그래프·발정 목장별 정리·우군 평균 체온 포함)"; else ng "그래프 없음 → sudo smxmon-update"; fi
 if [ -f "$APP/smxmon/validate.py" ]; then ok "판정 검증 도구 포함 (sudo smxmon-validate)"; else ng "판정 검증 없음 → sudo smxmon-update 두 번"; fi
 echo "    코드 설치 시각: $(stat -c %y "$APP/config/rules.toml" 2>/dev/null | cut -d. -f1)"
 
@@ -120,5 +121,39 @@ for slot in am pm; do
   journalctl -u smxmon-dispatch-$slot --since "-2d" --no-pager -o short 2>/dev/null | grep -vE "^-- |Starting|Started|Deactivated|Finished|Consumed" | tail -3 | sed 's/^/      /'
   systemctl list-timers smxmon-dispatch-$slot.timer --no-pager 2>/dev/null | awk 'NR==2{print "      다음 실행: "$1" "$2" "$3"  · 지난 실행: "$5" "$6" "$7}'
 done
+echo "[6] 그래프·우군 평균 체온·발정 알림"
+python3 - "$DATA" <<'PY'
+import glob, json, os, sqlite3, sys, time
+root = sys.argv[1]
+fs = glob.glob(f"{root}/cache/chart/*.json")
+recent = [f for f in fs if time.time() - os.path.getmtime(f) < 86400]
+print(f"  그래프 저장본: 전체 {len(fs)}개 · 최근 24시간 {len(recent)}개" + ("" if fs else " — 아직 아무도 '그래프'를 누르지 않음"))
+if fs:
+    d = json.load(open(max(fs, key=os.path.getmtime), encoding="utf-8"))
+    s = d.get("series") or {}
+    print("    최근 그래프: " + (", ".join(f"{v.get('name')} {len(v.get('pts') or [])}점" for v in s.values()) or "자료 없음")
+          + f" · {d.get('from','')[5:]} ~ {d.get('to','')[5:]}")
+try:
+    c = sqlite3.connect(f"file:{root}/cloud.db?mode=ro", uri=True)
+    for u, name in c.execute("SELECT uid, username FROM users"):
+        p = f"{root}/users/{u}/data/smaxtec.db"
+        if not os.path.exists(p):
+            continue
+        d = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        r = d.execute("SELECT COUNT(DISTINCT farm_id), COUNT(*), MIN(date), MAX(date) FROM group_behaviour WHERE metric='temp'").fetchone()
+        tf = d.execute("SELECT COUNT(*) FROM collect_state WHERE key='gtemp_day'").fetchone()[0]
+        print(f"  우군 평균 체온 {name}: " + (f"목장 {r[0]}곳 · {r[1]}건 · {r[2]} ~ {r[3]}" if r[1] else
+              ("투입 목장 조회는 했으나 자료 없음" if tf else "아직 없음(투입기록 목장 + 새로고침 후 생김)")))
+    h = json.loads(dict(c.execute("SELECT key, value FROM kv").fetchall()).get("heat_last") or "{}")
+    if h:
+        print(f"  발정 알림 마지막: {h.get('at')} · {'시험' if h.get('test') else '실제'}{' · 꺼짐' if h.get('note') == '꺼짐' else ''}"
+              f" · 발정 {h.get('heats', 0)}두 · 전달 {h.get('delivered', 0)}" + (f" · 오류 {len(h['errors'])}" if h.get("errors") else ""))
+except Exception as e:
+    print("  확인 불가:", e)
+PY
+echo "  · 그래프 조회 오류(최근 1일):"
+journalctl -u smxmon-web --since "-1d" --no-pager 2>/dev/null | grep -E "그래프 조회 실패|/data/" | tail -3 | sed 's/^/      /'
+echo "  · 우군 체온 수집 로그(최근 1일):"
+grep -hE "우군 평균 체온|우군 체온 조회 실패" "$DATA"/users/*/logs/smxmon.log 2>/dev/null | tail -3 | cut -c1-160 | sed 's/^/      /'
 echo "=========================================================="
 echo "결과 화면을 캡처해 보내 주세요."
