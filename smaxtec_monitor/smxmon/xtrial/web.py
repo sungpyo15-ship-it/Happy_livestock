@@ -16,7 +16,7 @@ from ..config import load_toml
 from ..normalize import AlertTypeMapper
 from .analysis import DESIGNS, compute, split_labels
 from .fetch import METRICS, Fetcher, FetchLimit
-from .report import CAUTION, build_pptx, build_xlsx, daily_rows, metric_rows, p_txt, phase_avg_rows
+from .report import CAUTION, build_pptx, build_xlsx, daily_rows, metric_rows, p_txt, phase_avg_rows, range_rows
 from .store import XStore
 
 log = logging.getLogger("smxmon")
@@ -31,8 +31,22 @@ main{max-width:760px}.tbl td,.tbl th{text-align:center;white-space:nowrap}.tbl t
 .kpi div{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px}
 .chip{display:inline-block;border:1px solid var(--line);border-radius:16px;padding:6px 11px;font-size:14px;background:transparent;color:var(--navy);cursor:pointer}
 .chip.on{background:var(--navy);color:#fff}.warn{color:#b45309;font-size:14px}details summary{cursor:pointer;font-weight:700;color:var(--navy)}
+.xt{position:absolute;top:4px;width:150px;padding:6px 8px;border-radius:8px;background:rgba(27,36,48,.9);color:#fff;font-size:12px;line-height:1.45;pointer-events:none;z-index:2}
 .lg{font-size:12px;color:var(--sub)}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
 """
+TIP_JS = """<script>
+document.querySelectorAll('svg.xc').forEach(svg=>{
+  const D=JSON.parse(svg.dataset.tip), n=D.d.length, tip=svg.parentNode.querySelector('.xt'), ln=svg.querySelector('.xl');
+  const show=ev=>{const pt=ev.touches?ev.touches[0]:ev, b=svg.getBoundingClientRect(), x=(pt.clientX-b.left)/b.width*D.W;
+    const i=Math.max(0,Math.min(n-1,Math.round((x-D.L)/((D.W-D.L-D.R)/(n-1))))), xi=D.L+i*(D.W-D.L-D.R)/(n-1);
+    ln.setAttribute('x1',xi);ln.setAttribute('x2',xi);ln.setAttribute('opacity','.35');
+    tip.innerHTML=`<b>${D.d[i]}</b> <span style="opacity:.7">${D.ph[i]}</span>`+D.lab.map((l,j)=>`<br>${l}: <b>${D.s[j][i]??'-'}</b>`).join('');
+    tip.style.display='block';const left=xi/D.W*b.width;tip.style.left=Math.min(Math.max(0,left-70),b.width-150)+'px';};
+  const hide=()=>{tip.style.display='none';ln.setAttribute('opacity','0');};
+  svg.addEventListener('mousemove',show);svg.addEventListener('mouseleave',hide);
+  svg.addEventListener('touchstart',show,{passive:true});svg.addEventListener('touchmove',show,{passive:true});
+});
+</script>"""
 COPY_JS = """<script>
 function xcopy(b){const t=b.dataset.tsv,ok=()=>{const o=b.textContent;b.textContent='복사됨 ✓';setTimeout(()=>b.textContent=o,1500)};
  const fb=()=>{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
@@ -63,13 +77,18 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
     vals = [v for v in vals if v is not None]
     if n < 2 or not vals:
         return ""
-    W, H, L, R, T, B = 640, 190, 44, 8, 10, 22
+    W, H, L, R, T, B = 640, 230, 70, 10, 26, 32
     mn, mx = min(vals), max(vals)
     pad = (mx - mn) * 0.1 or 1
     mn, mx = mn - pad, mx + pad
     X = lambda i: L + i * (W - L - R) / (n - 1)  # noqa: E731
     Y = lambda v: T + (mx - v) / (mx - mn) * (H - T - B)  # noqa: E731
-    out = [f"<svg viewBox='0 0 {W} {H}' width='100%' style='display:block' role='img'>"]
+    k = 2 if key == "temp" else 0 if mx > 100 else 1
+    tip = {"d": [d["date"][5:].replace("-", "/") for d in daily], "ph": [d["phase"] for d in daily],
+           "s": [[None if d[a["key"]].get(key) is None else round(d[a["key"]][key], k) for d in daily] for a in r["arms"]],
+           "lab": [a["label"] for a in r["arms"]], "L": L, "R": R, "W": W, "T": T, "B": B, "H": H}
+    out = [f"<div class='xcw' style='position:relative'><svg class='xc' data-tip='{e(json.dumps(tip, ensure_ascii=False))}' "
+           f"viewBox='0 0 {W} {H}' width='100%' style='display:block;touch-action:pan-y' role='img'>"]
     i = 0
     while i < n:
         p = daily[i]["phase"]
@@ -80,7 +99,7 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
             x0, x1 = X(i) - (W - L - R) / (n - 1) / 2, X(j) + (W - L - R) / (n - 1) / 2
             out.append(f"<rect x='{max(L, x0):.1f}' y='{T}' width='{min(W - R, x1) - max(L, x0):.1f}' height='{H - T - B}' fill='{PH_COL[p]}'/>")
         i = j + 1
-    for a, col, wd in zip(r["arms"], ("#1f4e78", "#9aa5b1"), (2.4, 2)):
+    for a, col, wd in zip(r["arms"], ("#1f4e78", "#9aa5b1"), (3.6, 3)):
         path, pen = "", False
         for i, d in enumerate(daily):
             v = d[a["key"]].get(key)
@@ -90,11 +109,19 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
             path += ("L" if pen else "M") + f"{X(i):.1f},{Y(v):.1f}"
             pen = True
         out.append(f"<path d='{path}' fill='none' stroke='{col}' stroke-width='{wd}'/>")
-    k = 2 if key == "temp" else 0 if mx > 100 else 1
-    out.append(f"<text x='2' y='{T + 9}' font-size='11' fill='currentColor' opacity='.6'>{mx - pad:.{k}f}</text>"
-               f"<text x='2' y='{H - B}' font-size='11' fill='currentColor' opacity='.6'>{mn + pad:.{k}f}</text>"
-               f"<text x='{L}' y='{H - 6}' font-size='11' fill='currentColor' opacity='.6'>{daily[0]['date'][5:]}</text>"
-               f"<text x='{W - R}' y='{H - 6}' font-size='11' fill='currentColor' opacity='.6' text-anchor='end'>{daily[-1]['date'][5:]}</text></svg>")
+    tv = [(i, d["test"].get(key)) for i, d in enumerate(daily) if d["test"].get(key) is not None]
+    if tv:                                                          # 시험군 최고·최저 표시
+        for (i, v), lab, col, dy in ((max(tv, key=lambda x: x[1]), "최고", "#c62828", -10), (min(tv, key=lambda x: x[1]), "최저", "#1f4e78", 24)):
+            anchor = "start" if X(i) < W / 2 else "end"
+            out.append(f"<circle cx='{X(i):.1f}' cy='{Y(v):.1f}' r='6' fill='{col}'/>"
+                       f"<text x='{X(i) + (5 if anchor == 'start' else -5):.1f}' y='{Y(v) + dy:.1f}' font-size='20' font-weight='700' "
+                       f"fill='{col}' text-anchor='{anchor}'>{lab} {v:.{k}f}</text>")
+    out.append(f"<line class='xl' x1='0' x2='0' y1='{T}' y2='{H - B}' stroke='currentColor' stroke-width='1' opacity='0'/>")
+    out.append(f"<text x='2' y='{T + 14}' font-size='18' fill='currentColor' opacity='.6'>{mx - pad:.{k}f}</text>"
+               f"<text x='2' y='{H - B}' font-size='18' fill='currentColor' opacity='.6'>{mn + pad:.{k}f}</text>"
+               f"<text x='{L}' y='{H - 4}' font-size='18' fill='currentColor' opacity='.6'>{daily[0]['date'][5:]}</text>"
+               f"<text x='{W - R}' y='{H - 4}' font-size='18' fill='currentColor' opacity='.6' text-anchor='end'>{daily[-1]['date'][5:]}</text></svg>"
+               "<div class='xt' style='display:none'></div></div>")
     return "".join(out)
 
 
@@ -333,6 +360,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         hdr += f"""<div class="row" style="gap:6px"><a class="btn" href="/trial/{tid}/report.xlsx">제출용 엑셀</a>
             <a class="btn" href="/trial/{tid}/report.pptx">영업용 PPT</a></div>
           <div class="sub">{perd}</div>
+          <div class="sub">그래프에 마우스를 대거나 손가락으로 누르면 그날 수치가 나옵니다.</div>
           {''.join(f"<div class='sub'><b>{e(a['label'])}</b> {a['n']}두 · {e(a['desc'])}</div>" for a in r['arms'])}
           <div class="sub">계산 {e(r['computed'])} · smaXtec 조회 {r.get('calls', 0)}회(이미 받은 날은 저장본)</div></div>"""
         summ = ("<div class='card'><h2>결론 요약</h2><ul>" + "".join(f"<li>{e(s)}</li>" for s in r["summary"]) + "</ul>"
@@ -342,9 +370,13 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         cards = []
         for m in r["metrics"]:
             eff = m.get("net") if m.get("net") is not None else m.get("delta")
-            lines = "".join(f"<div><span class='sub'>{e(a['label'])}</span><br>{_n(m[a['key']]['투입 전'])} → <b>{_n(m[a['key']]['투입'])}</b>"
+            def mm(a):
+                st = (m[a["key"]].get("stats") or {}).get("투입")
+                return "" if not st else (f"<br><span class='sub'>투입 중 최고 <b style='color:#c62828'>{_n(st['max'])}</b>({st['max_d'][5:].replace('-', '/')})"
+                                          f" · 최저 <b>{_n(st['min'])}</b>({st['min_d'][5:].replace('-', '/')})</span>")
+            lines = "".join(f"<div><span class='sub'>{e(a['label'])} 평균 (전 → 투입 → 후)</span><br>{_n(m[a['key']]['투입 전'])} → <b>{_n(m[a['key']]['투입'])}</b>"
                             + (f" → <span style='color:#d9631e'>{_n(m[a['key']]['종료 후'])}</span>" if m[a['key']]['종료 후'] is not None else "")
-                            + "</div>" for a in r["arms"])
+                            + mm(a) + "</div>" for a in r["arms"])
             cards.append(f"""<div class="card"><h2>{e(m['name'])} <span class="sub">{e(m['unit'])} · 일평균</span></h2>{svg_chart(r, m['key'])}{legend}
               <div class="kpi">{lines}<div><span class="sub">{'순효과(대조 보정)' if m.get('net') is not None else '변화'}</span>
               <b style="color:{VCOL.get(m['verdict'], 'inherit')}">{'-' if eff is None else f'{eff:+.2f}'}</b>
@@ -362,12 +394,15 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
                                p_txt(m.get("p")) if first else "", m["verdict"] if first else ""])
             msg_card = f"<div class='card'><h2>건강 메시지 <span class='sub'>100두·일당 발생 두수</span></h2>{table_html(hm, rm)}</div>"
         ah, arows = phase_avg_rows(r)
+        rh, rrows = range_rows(r)
         dh, drows = daily_rows(r)
         rep = f"""<div class="card"><h2>보고서용 표</h2>
           <div class="row" style="gap:6px"><button type="button" class="chip on" data-tsv="{e(tsv(ah, arows))}" onclick="xcopy(this)">구간 평균 복사</button>
           <button type="button" class="chip" data-tsv="{e(tsv(h, mh))}" onclick="xcopy(this)">비교·판정 표 복사</button>
+          <button type="button" class="chip" data-tsv="{e(tsv(rh, rrows))}" onclick="xcopy(this)">최고·최저 표 복사</button>
           <button type="button" class="chip" data-tsv="{e(tsv(dh, drows))}" onclick="xcopy(this)">일별 표 복사</button></div>
           {table_html(ah, arows)}
+          <details><summary>구간별 평균·최저·최고</summary>{table_html(rh, rrows, [PH_COL.get(x[3]) for x in rrows])}</details>
           <details><summary>비교·판정 표</summary>{table_html(h, mh)}</details>
           <details><summary>일별 표 ({len(drows)}일)</summary>{table_html(dh, drows, [PH_COL.get(x[1]) for x in drows])}</details>
           <div class="sub">복사 후 엑셀·한글·워드·PPT 표에 붙여넣기(Ctrl+V)</div></div>"""
@@ -389,7 +424,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         foot = (f"<div class='card'><details><summary>방법·주의</summary><ul class='sub'>" + "".join(f"<li>{e(c)}</li>" for c in CAUTION)
                 + f"</ul></details><form method='post' action='/trial/{tid}/delete' onsubmit=\"return confirm('이 시험을 지울까요?')\">"
                 f"<input type='hidden' name='csrf' value='{e(csrf)}'><button class='ghost' style='color:var(--bad)'>시험 삭제</button></form></div>")
-        body = hdr + summ + "".join(cards) + msg_card + rep + ani + evc + foot + COPY_JS + f"<script>{CHART_JS}</script>"
+        body = hdr + summ + "".join(cards) + msg_card + rep + ani + evc + foot + COPY_JS + TIP_JS + f"<script>{CHART_JS}</script>"
         return page(t.get("name") or "시험", body)
 
     def _file(tid: int, kind: str):

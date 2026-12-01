@@ -100,6 +100,8 @@ def test_prepost_detects_rumination_and_messages(db, tmp_path):
     h = r["messages"][0]
     assert h["name"] == "건강 메시지 전체" and h["test"]["k"]["투입 전"] == 21 and h["verdict"].startswith("개선")
     assert r["daily"][0]["phase"] == "투입 전" and r["daily"][-1]["phase"] == "종료 후"
+    st = rum["test"]["stats"]["투입"]
+    assert st["max"] >= rum["test"]["투입"] >= st["min"] and st["max_d"] >= "2026-11-15" and st["n"] == 10
     assert any(e["animal"] == "101" for e in r["events"])
     n1 = len(api.calls)
     compute(trial(), Fetcher(api, xs, today=TODAY), db, mapper, TODAY)        # 두 번째: 저장본 사용
@@ -137,10 +139,15 @@ def test_reports(db, tmp_path):
         assert wb.sheetnames[:3] == ["결과 요약", "보고서표", "그래프"] and "건강 메시지" in wb.sheetnames
         vals = [c.value for row in wb["결과 요약"].iter_rows() for c in row]
         assert "개선(유의)" in vals and any(str(v).startswith("• 반추") for v in vals)
+        assert "3. 구간별 평균 · 최저 · 최고 (일평균 기준)" in vals and "최고 날짜" in vals
         assert len(wb["그래프"]._charts) == 4
         prs = Presentation(io.BytesIO(build_pptx(t, r)))
         texts = [sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame]
         assert len(prs.slides) == 3 + 4 + 1 + 1 and any("반추 일평균" in x for x in texts)
+        assert any("투입 중 최고" in x for x in texts)
+        from lxml import etree
+        xml = "".join(etree.tostring(sh.chart._chartSpace, encoding="unicode") for sh in prs.slides[3].shapes if sh.has_chart)
+        assert "최고 " in xml and "최저 " in xml
         h, rows = phase_avg_rows(r)
         assert rows[0][0] == "반추" and len(h) == 2 + 3 * len(r["arms"])
 
@@ -197,6 +204,7 @@ def test_web_flow(tmp_path, monkeypatch):
     assert c.get(loc).status_code == 302
     page = c.get(loc.split("?")[0]).get_data(as_text=True)
     assert "결론 요약" in page and "개선(유의)" in page and "<svg" in page and "구간 평균 복사" in page and "data-tsv=" in page
+    assert "class='xc'" in page and "투입 중 최고" in page and "최고·최저 표 복사" in page and "querySelectorAll('svg.xc')" in page
     tid = loc.split("/")[2].split("?")[0]
     x = c.get(f"/trial/{tid}/report.xlsx")
     assert x.status_code == 200 and x.data[:2] == b"PK"

@@ -66,6 +66,22 @@ def metric_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
     return h, rows
 
 
+def range_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
+    """구간별 평균·최저·최고(날짜)·표준편차 — 보고서에 쓰는 대표 수치."""
+    h = ["지표", "단위", "군", "구간", "평균", "최저", "최저 날짜", "최고", "최고 날짜", "표준편차", "일수"]
+    rows = []
+    for m in r["metrics"]:
+        k = 2 if m["key"] == "temp" else 1
+        for a in r["arms"]:
+            for p in ("투입 전", "투입", "종료 후"):
+                st = (m[a["key"]].get("stats") or {}).get(p)
+                if not st:
+                    continue
+                rows.append([m["name"], m["unit"], a["label"], p, f(m[a["key"]][p], k), f(st["min"], k), st["min_d"][5:].replace("-", "/"),
+                             f(st["max"], k), st["max_d"][5:].replace("-", "/"), f(st["sd"], k), st["n"]])
+    return h, rows
+
+
 def daily_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
     arms = r["arms"]
     keys = [k for k in METRICS if any(m["key"] == k for m in r["metrics"])]
@@ -141,7 +157,10 @@ def build_xlsx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
     row = head(ws, row + 1, "2. 지표 비교 (smaXtec 일평균 · 건강 메시지)")
     h, rows = metric_rows(r)
     row = table(ws, row, h, rows)
-    row = head(ws, row, "3. 방법·주의")
+    row = head(ws, row, "3. 구간별 평균 · 최저 · 최고 (일평균 기준)")
+    hr, rr = range_rows(r)
+    row = table(ws, row, hr, rr, [PH_FILL.get(x[3]) for x in rr])
+    row = head(ws, row, "4. 방법·주의")
     for s in CAUTION:
         c = ws.cell(row=row, column=1, value="• " + s)
         c.font, c.alignment = Font(name=F, size=8, color="595959"), Alignment(wrap_text=True, vertical="top")
@@ -157,6 +176,9 @@ def build_xlsx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
     wr["A1"].font = Font(name=F, size=12, bold=True)
     h, rows = phase_avg_rows(r)
     nxt = table(wr, 3, h, rows)
+    wr.cell(row=nxt, column=1, value="구간별 최저·최고").font = Font(name=F, size=11, bold=True, color=NAVY)
+    hr, rr = range_rows(r)
+    nxt = table(wr, nxt + 1, hr, rr, [PH_FILL.get(x[3]) for x in rr])
     wr.cell(row=nxt, column=1, value="일별").font = Font(name=F, size=11, bold=True, color=NAVY)
     h2, rows2 = daily_rows(r)
     d0 = nxt + 1
@@ -312,10 +334,25 @@ def build_pptx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
             ser.format.line.color.rgb = rgb(color)
             ser.format.line.width = Pt(2.25)
             ser.smooth = False
+        vals = [d["test"].get(k) for d in r["daily"]]          # 시험군 전체 기간 최고·최저 점에 값 표시
+        idx = [i for i, v in enumerate(vals) if v is not None]
+        if idx:
+            for i, lab in ((max(idx, key=lambda i: vals[i]), "최고"), (min(idx, key=lambda i: vals[i]), "최저")):
+                dl = ch.plots[0].series[0].points[i].data_label
+                dl.has_text_frame = True
+                dl.text_frame.text = f"{lab} {_n(vals[i])}"
+                dl.text_frame.paragraphs[0].font.size = Pt(10)
+                dl.text_frame.paragraphs[0].font.bold = True
+                dl.text_frame.paragraphs[0].font.color.rgb = rgb(RED if lab == "최고" else NAVY)
+                from pptx.enum.chart import XL_LABEL_POSITION
+                dl.position = XL_LABEL_POSITION.ABOVE if lab == "최고" else XL_LABEL_POSITION.BELOW
         lines = []
         for a in r["arms"]:
             v = m[a["key"]]
             lines += [a["label"], f"  투입 전 {_n(v['투입 전'])} → 투입 {_n(v['투입'])}" + (f" → 종료 후 {_n(v['종료 후'])}" if v["종료 후"] is not None else "")]
+            st = (v.get("stats") or {}).get("투입")
+            if st:
+                lines.append(f"  투입 중 최고 {_n(st['max'])}({st['max_d'][5:].replace('-', '/')}) · 최저 {_n(st['min'])}({st['min_d'][5:].replace('-', '/')})")
         eff = m.get("net") if m.get("net") is not None else m.get("delta")
         lines += ["", ("순효과 " if m.get("net") is not None else "변화 ") + ("-" if eff is None else f"{eff:+.2f}"),
                   f"p = {p_txt(m.get('p'))}", m["verdict"]]

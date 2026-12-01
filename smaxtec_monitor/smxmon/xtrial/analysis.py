@@ -112,6 +112,18 @@ def pick_groups(groups: list[dict[str, Any]], kw: list[str]) -> list[dict[str, A
     return [g for g in gs if any(k in g["name"].lower() for k in LACT_KW)] or gs
 
 
+def phase_stats(r: tuple[date, date] | None, series: dict[str, float]) -> dict[str, Any] | None:
+    """구간 최저·최고(날짜)·표준편차."""
+    if not r:
+        return None
+    pts = [(str(d), series[str(d)]) for d in days(*r) if str(d) in series]
+    if not pts:
+        return None
+    lo, hi = min(pts, key=lambda x: x[1]), max(pts, key=lambda x: x[1])
+    return {"min": lo[1], "min_d": lo[0], "max": hi[1], "max_d": hi[0],
+            "sd": statistics.stdev([v for _, v in pts]) if len(pts) >= 2 else None, "n": len(pts)}
+
+
 def _mean(xs):
     xs = [x for x in xs if x is not None]
     return statistics.mean(xs) if xs else None
@@ -197,6 +209,7 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
             s = daily_arm[a["key"]].get(k, {})
             row[a["key"]] = {p: _mean(in_ph(p, s)) for p in ("투입 전", "투입", "종료 후")}
             row[a["key"]]["n"] = {p: len(in_ph(p, s)) for p in ("투입 전", "투입", "종료 후")}
+            row[a["key"]]["stats"] = {p: phase_stats(ph.get(p), s) for p in ("투입 전", "투입", "종료 후")}
         tt = row["test"]
         if tt["투입 전"] is None and tt["투입"] is None:
             continue
