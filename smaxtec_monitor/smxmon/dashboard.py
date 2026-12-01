@@ -740,12 +740,30 @@ function trialCard(t){
    ${done?`<ul class="hl" style="margin-top:8px">${t.summary.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
    ${rumChart(t)}
    ${t.beh.length?`<h2>그룹 행동 (일 평균)</h2>${metricTable(t.beh,false)}`:""}
+   ${(t.temp||[]).length?`<h2>체온 — 체온 상승 알림 당시 체온</h2>${metricTable(t.temp,false)}`:""}
    ${t.alerts.length?`<h2>건강알림 (100두·일당 두수)</h2>${metricTable(t.alerts,true)}`:""}`:""}
-   ${(t.period||[]).length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">투입 기간만 따로 보기 — 일별 ${t.period.length}일</summary>
-    <div class="scroll" style="margin-top:6px"><table class="tbl"><tr><th>날짜</th><th>구분</th><th>반추(분)</th><th>누운(h)</th><th>누워반추%</th><th>건강알림 두수</th></tr>
-    ${t.period.map(x=>`<tr style="${x.phase=="적응"?"color:var(--sub)":""}"><td>${x.d}</td><td>${x.phase}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.share??"-"}</td><td>${x.health}</td></tr>`).join("")}
-    </table></div><div class="note">적응 = 투입 직후 비교에서 빼는 기간 · 반추·누운 시간은 대상 그룹 평균 · 건강알림 = 그날 알림 난 개체 수(목장 전체)</div></details>`:""}
+   ${(t.full||[]).length?trialDetail(t):""}
   </div>`;
+}
+const PH_BG = {"투입 전":"","적응":"background:rgba(255,193,7,.12)","투입":"background:rgba(47,117,181,.10)","종료 후":"background:rgba(237,125,49,.12)"};
+function dayTable(rows){
+  return `<div class="scroll" style="margin-top:6px;max-height:420px;overflow:auto"><table class="tbl"><tr><th>날짜</th><th>구분</th><th>반추(분)</th><th>누운(h)</th><th>체온상승 두수</th><th>평균 체온℃</th><th>반추감소 두수</th><th>건강알림 두수</th><th>고온</th></tr>
+   ${rows.map(x=>`<tr style="${PH_BG[x.ph]||""}"><td>${x.d}</td><td>${x.ph}</td><td>${x.rum??"-"}</td><td>${x.lying??"-"}</td><td>${x.tn||""}</td><td>${x.ta??""}</td><td>${x.rn||""}</td><td>${x.hn}</td><td>${x.hs||""}</td></tr>`).join("")}
+   </table></div>`;
+}
+function trialDetail(t){
+  const inPer = t.full.filter(x=>x.ph=="적응"||x.ph=="투입"), ev=t.temp_events||[];
+  const evIn = ev.filter(e=>e.phase=="투입"||e.phase=="적응");
+  return `<details style="margin-top:8px" open><summary style="cursor:pointer;font-weight:700;color:var(--navy)">투입 기간만 따로 보기 — ${t.start.slice(5)} ~ ${t.end?t.end.slice(5):"진행 중"} (${inPer.length}일)</summary>
+    ${dayTable(inPer)}
+    <div class="note">반추·누운 시간 = 대상 그룹 평균 · 체온상승·반추감소·건강알림 = 그날 알림 난 개체 수(목장 전체) · 평균 체온 = 그날 체온 상승 알림 당시 체온값 평균 · 고온 = 고온스트레스 경보</div></details>
+   <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">개체별 체온 상승 알림 — 투입 기간 ${evIn.length}건 (전체 ${ev.length}건)</summary>
+    <div class="scroll" style="margin-top:6px;max-height:360px;overflow:auto"><table class="tbl"><tr><th>발생 시각</th><th class="l">개체</th><th>알림</th><th>체온℃</th><th>구분</th></tr>
+    ${ev.slice().reverse().map(e=>`<tr style="${PH_BG[e.phase]||""}"><td>${e.t.slice(5)}</td><td class="l"><b>${esc(e.label)}</b></td><td>${e.kind}</td><td>${e.value??"-"}</td><td>${e.phase}</td></tr>`).join("")||'<tr><td colspan="5">없음</td></tr>'}
+    </table></div></details>
+   <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">전체 기간 일별 — 투입 전 · 투입 · 종료 후 (${t.full.length}일)</summary>${dayTable(t.full)}</details>
+   ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><a class="ch on" href="/files/trialrep" style="text-decoration:none">제출용 보고서(엑셀) 받기</a></div>
+   <div class="note">엑셀: 건마다 ① 보고서 본문(결론·우군 행동·체온·건강알림·그래프·방법) ② 일별 전체 자료 ③ 개체별 체온 상승 알림</div>`:""}`;
 }
 function trialTab(){
   const ts = D.trials.filter(t=>!st.q || t.farm.includes(st.q) || t.product.includes(st.q));

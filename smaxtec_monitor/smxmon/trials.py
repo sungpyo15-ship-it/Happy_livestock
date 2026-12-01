@@ -292,6 +292,9 @@ class TrialResult:
     daily_rum: list[tuple[str, float | None]] = field(default_factory=list)   # 그래프용 (날짜, 반추)
     post: tuple[date, date] | None = None          # 종료 후 비교 구간
     period: list[dict[str, Any]] = field(default_factory=list)   # 투입 기간 일별(시작일~종료일)
+    daily_full: list[dict[str, Any]] = field(default_factory=list)   # 투입 전·적응·투입·종료 후 전체 일별(제출용)
+    temp_events: list[dict[str, Any]] = field(default_factory=list)  # 개체별 체온 상승 알림(시각·체온값·구간)
+    temp: list[MetricRow] = field(default_factory=list)              # 체온 상승 알림 체온값 비교
     summary: list[str] = field(default_factory=list)
 
 
@@ -380,18 +383,63 @@ def compute_trial(conn: sqlite3.Connection, t: Trial, as_of: datetime, mapper: A
     daily, res.groups = _group_daily(conn, t.farm_id, b1, last_day, t.groups, lact)
     res.daily_rum = [(f"{d:%m/%d}", daily.get(d, {}).get("rum")) for d in
                      (b1 + timedelta(days=i) for i in range((last_day - b1).days + 1))]
-    # 투입 기간 일별(시작일~종료일, 적응기간 포함 표시) — 앱·엑셀 '투입 기간 따로 보기'
-    hrows = conn.execute(
-        f"SELECT substr(occurred_at,1,10) d, COUNT(DISTINCT animal_id) n FROM alerts WHERE farm_id=? AND occurred_at >= ? "
-        f"AND occurred_at < ? AND alert_type IN ({','.join('?' * len(health))}) GROUP BY d",
-        (t.farm_id, f"{t.start} 00:00:00", f"{a2 + timedelta(days=1)} 00:00:00", *health)).fetchall()
-    hmap = {r["d"]: r["n"] for r in hrows}
-    for i in range((a2 - t.start).days + 1):
-        d = t.start + timedelta(days=i)
-        v = daily.get(d, {})
-        res.period.append({"d": f"{d:%m/%d}", "phase": "적응" if d < a1 else "투입",
-                           "rum": v.get("rum"), "lying": v.get("lying"), "share": v.get("share"),
-                           "health": hmap.get(f"{d}", 0)})
+    # 일별 전체 자료(제출용) — 투입 전 · 적응 · 투입 · 종료 후
+    end_d = t.end or a2
+
+    def phase(d: date) -> str:
+        if d < t.start:
+            return "투입 전"
+        if d < a1:
+            return "적응"
+        if d <= end_d:
+            return "투입"
+        return "종료 후"
+    arows = conn.execute(
+        "SELECT a.animal_id, a.alert_type, lower(a.alert_type_raw) raw, a.occurred_at, a.value, "
+        "COALESCE(an.label, an.official_id, a.animal_id) label FROM alerts a LEFT JOIN animals an "
+        "ON an.farm_id=a.farm_id AND an.animal_id=a.animal_id WHERE a.farm_id=? AND a.occurred_at >= ? AND a.occurred_at < ?",
+        (t.farm_id, f"{b1} 00:00:00", f"{last_day + timedelta(days=1)} 00:00:00")).fetchall()
+    per_day: dict[str, dict[str, set]] = {}
+    temps: dict[str, list[float]] = {}
+    for r in arows:
+        dd = r["occurred_at"][:10]
+        b = per_day.setdefault(dd, {})
+        b.setdefault(r["alert_type"], set()).add(r["animal_id"])
+        if r["alert_type"] in health:
+            b.setdefault("_H", set()).add(r["animal_id"])
+        if r["alert_type"] == "TEMP_HIGH":
+            v = r["value"] if isinstance(r["value"], (int, float)) and 37 < r["value"] < 43 else None
+            if v is not None:
+                temps.setdefault(dd, []).append(v)
+            res.temp_events.append({"t": r["occurred_at"][:16], "label": r["label"], "value": v,
+                                    "kind": "고체온" if r["raw"] == "health_109" else "체온 상승",
+                                    "phase": phase(datetime.strptime(dd, "%Y-%m-%d").date())})
+    res.temp_events.sort(key=lambda x: x["t"])
+    cnt = lambda dd, k: len(per_day.get(dd, {}).get(k, ()))  # noqa: E731
+    for i in range((last_day - b1).days + 1):
+        d = b1 + timedelta(days=i)
+        dd, v = f"{d}", daily.get(d, {})
+        res.daily_full.append({
+            "date": dd, "phase": phase(d), "rum": v.get("rum"), "lying": v.get("lying"), "share": v.get("share"),
+            "sync": v.get("sync"), "standing": v.get("standing"), "moving": v.get("moving"),
+            "temp_n": cnt(dd, "TEMP_HIGH"), "temp_avg": statistics.mean(temps[dd]) if temps.get(dd) else None,
+            "rum_n": cnt(dd, "RUMINATION_DROP"), "ket_n": cnt(dd, "KETOSIS"), "health_n": cnt(dd, "_H"),
+            "group_alarm": cnt(dd, "GROUP_TEMP") + cnt(dd, "GROUP_RUMINATION"), "heat_stress": cnt(dd, "HEAT_STRESS")})
+    res.period = [{"d": x["date"][5:].replace("-", "/"), "phase": x["phase"], "rum": x["rum"], "lying": x["lying"],
+                   "share": x["share"], "health": x["health_n"], "temp_n": x["temp_n"], "temp_avg": x["temp_avg"],
+                   "rum_n": x["rum_n"]}
+                  for x in res.daily_full if x["phase"] in ("적응", "투입")]
+    # 체온 상승 알림의 체온값: 투입 전 vs 투입 중(vs 종료 후)
+    tv = {ph: [e["value"] for e in res.temp_events if e["value"] is not None and e["phase"] == ph]
+          for ph in ("투입 전", "투입", "종료 후")}
+    if tv["투입 전"] or tv["투입"]:
+        mt = MetricRow("temp_val", "체온 상승 알림 당시 체온(평균)", "℃", -1,
+                       statistics.mean(tv["투입 전"]) if tv["투입 전"] else None,
+                       statistics.mean(tv["투입"]) if tv["투입"] else None, len(tv["투입 전"]), len(tv["투입"]))
+        if tv["종료 후"]:
+            mt.post, mt.n_post = statistics.mean(tv["종료 후"]), len(tv["종료 후"])
+        mt.p = welch_p(tv["투입 전"], tv["투입"]) if len(tv["투입 전"]) >= 3 and len(tv["투입"]) >= 3 else None
+        res.temp.append(mt)
 
     # 대조: 같은 날짜의 다른 목장(착유 그룹) 값 → 일별 중앙값 시계열 (차이의 차이 = DiD)
     others = [r["farm_id"] for r in conn.execute("SELECT farm_id FROM farms WHERE farm_id != ?", (t.farm_id,))]

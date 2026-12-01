@@ -202,8 +202,12 @@ def test_trial_end_date_period(tmp_path):
     wb.save(tp)
     mapper = AlertTypeMapper(load_toml("alert_types.toml"))
     with Database(tmp_path / "d.db") as db:
+        db.conn.execute("UPDATE alerts SET value = 39.6 + (alert_id % 10) / 10.0 WHERE alert_type='TEMP_HIGH'")   # 알림 체온값
+        db.conn.commit()
         res = compute_all(db.conn, as_of, mapper, load_toml("rules.toml"), tp)
     r = next(x for x in res if x.trial.farm_name.startswith("마바"))
+    assert r.temp and r.temp[0].unit == "℃" and 39.5 < r.temp[0].before < 40.6 and r.temp[0].post is not None
+    assert all(e["value"] is not None for e in r.temp_events)
     s0 = r.trial.start
     ad = r.trial.adapt                                         # 데모 적응기간 5일
     plen = 15 - ad
@@ -217,6 +221,13 @@ def test_trial_end_date_period(tmp_path):
     assert p["end"] and p["post"] and len(p["period"]) == 15
     bad = next(x for x in res if x.trial.product == "잘못된 종료일")
     assert bad.status.startswith("입력 오류: 종료일이 시작일보다 앞섬")
+    # 일별 전체·체온
+    assert r.daily_full[0]["phase"] == "투입 전" and r.daily_full[-1]["phase"] == "종료 후"
+    assert {x["phase"] for x in r.daily_full} == {"투입 전", "적응", "투입", "종료 후"}
+    assert sum(x["temp_n"] for x in r.daily_full) == len({(e["t"][:10], e["label"]) for e in r.temp_events})
     out = build_trials_workbook(res, tmp_path / "o.xlsx")
-    texts = [c.value for w in load_workbook(out).worksheets for row in w.iter_rows() for c in row if isinstance(c.value, str)]
-    assert any(t.startswith("투입 기간 일별") for t in texts) and any(t.startswith("종료 후") for t in texts)
+    wb2 = load_workbook(out)
+    idx = next(n.split("_")[0] for n in wb2.sheetnames if "마바" in n)
+    assert {f"{idx}_일별", f"{idx}_체온알림"} <= set(wb2.sheetnames)
+    texts = [c.value for row in wb2[next(n for n in wb2.sheetnames if "마바" in n)].iter_rows() for c in row if isinstance(c.value, str)]
+    assert "1. 결론 요약" in texts and any(x.startswith("3. 체온") for x in texts) and any(x.startswith("5. 일별 그래프") for x in texts)
