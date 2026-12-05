@@ -97,8 +97,16 @@ REP_NUM = [c for c in REP_COLS if c[1] not in ("date", "phase")]
 def report_window(r: TrialResult, pad: int = 7) -> dict[str, Any]:
     """투입 시작 7일 전 ~ 종료 7일 후(종료일 없으면 오늘까지) 일별 값 + 구간 평균."""
     t = r.trial
-    d0 = t.start - timedelta(days=pad)
-    d1 = (t.end + timedelta(days=pad)) if t.end else date.max
+    if t.start == date.min or t.error or not r.daily_full:      # 시작일 오류·계산 실패 시험은 표 없음
+        return {"from": None, "to": None, "rows": [], "avg": []}
+    try:
+        d0 = t.start - timedelta(days=pad)
+    except OverflowError:
+        d0 = date.min
+    try:
+        d1 = (t.end + timedelta(days=pad)) if t.end else date.max
+    except OverflowError:
+        d1 = date.max
     rows = []
     for x in r.daily_full:
         d = datetime.strptime(x["date"], "%Y-%m-%d").date()

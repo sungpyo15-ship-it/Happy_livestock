@@ -291,3 +291,23 @@ def test_trial_group_temp(tmp_path):
     wd = wb[next(n for n in wb.sheetnames if n.endswith("_일별") and n.split("_")[0] in
                  [s.split("_")[0] for s in wb.sheetnames if "마바" in s])]
     assert "우군 평균체온℃" in [c.value for c in wd[4]]
+
+
+def test_report_window_bad_start():
+    """시작일을 못 읽은 시험(date.min)이 있어도 리포트가 OverflowError 로 멈추지 않아야 함."""
+    from datetime import date
+    from smxmon.trials import Trial, TrialResult
+    from smxmon.trials_report import report_window
+    import dataclasses
+    fields = {f.name for f in dataclasses.fields(Trial)}
+    kw = {k: v for k, v in dict(row=1, key="x", farm_key="x", start=date.min, product="p", groups="").items() if k in fields}
+    try:
+        t = Trial(**kw)
+    except TypeError:
+        t = Trial(1, "x", date.min, "p", "")
+    t.error = "시작일 오류"
+    assert report_window(TrialResult(t))["rows"] == []
+    t2 = dataclasses.replace(t, error="", end=date.max)
+    t2.start = date(2026, 1, 1)
+    r = TrialResult(t2, daily_full=[{"date": "2026-01-02", "phase": "투입"}])
+    assert len(report_window(r)["rows"]) == 1

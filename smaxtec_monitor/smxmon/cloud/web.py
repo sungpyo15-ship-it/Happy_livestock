@@ -516,8 +516,9 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         user, csrf = need_login()
         check_csrf(csrf)
         last = last_refresh.get(user.uid, 0)
-        if time.time() - last < 1200:
-            return account(msg=f"새로고침은 20분에 한 번 가능합니다 ({int((1200 - (time.time() - last)) / 60) + 1}분 뒤)")
+        gap = 120 if store.admin and user.username == store.admin else 1200   # 관리자 2분, 팀원 20분
+        if time.time() - last < gap:
+            return account(msg=f"새로고침은 {gap // 60}분에 한 번 가능합니다 ({int((gap - (time.time() - last)) / 60) + 1}분 뒤)")
         last_refresh[user.uid] = time.time()
         runner.submit(user.uid)
         return account(ok="새로고침을 시작했습니다. 몇 분 뒤 앱에 반영됩니다.")
