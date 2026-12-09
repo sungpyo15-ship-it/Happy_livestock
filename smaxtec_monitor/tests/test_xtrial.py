@@ -243,3 +243,12 @@ def _make_db(tmp_path):
                                " VALUES ('f1',?,'TEMP_HIGH','health_104',?,?,?,'event')", (f"t{j + 1}", t, t, t))
         d.conn.commit()
     return p
+
+
+def test_rum_minutes():
+    from smxmon.charts import rum_minutes
+    assert rum_minutes("s", [100.0]) == (60.0, "분")
+    assert rum_minutes("seconds", [100.0]) == (60.0, "분")
+    assert rum_minutes("", [28000.0]) == (60.0, "분")      # 단위 없이 하루 1440 넘으면 초로 봄
+    assert rum_minutes("", [480.0]) == (1.0, "")
+    assert rum_minutes("min", [480.0]) == (1.0, "분")

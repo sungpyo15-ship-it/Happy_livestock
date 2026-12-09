@@ -28,6 +28,17 @@ CACHE_TTL = 3600
 HOURLY_LIMIT = 150          # 서버 전체 시간당 smaXtec 조회(그래프) 한도
 _lock = threading.Lock()
 _calls: list[float] = []
+SECONDS = {"s", "sec", "secs", "second", "seconds", "초"}
+
+
+def rum_minutes(unit: str | None, values: list[float]) -> tuple[float, str]:
+    """반추를 '분'으로 — smaXtec 단위가 초이면(또는 단위 없이 값이 하루 1440 넘으면) 60으로 나눔. (나눌 값, 표시 단위)"""
+    u = (unit or "").strip().lower()
+    if u in SECONDS or (not u and values and max(values) > 1440):
+        return 60.0, "분"
+    if u in {"min", "mins", "minute", "minutes", "분"}:
+        return 1.0, "분"
+    return 1.0, unit or ""
 _metric_names: dict[str, list[str]] = {}
 
 
@@ -95,7 +106,11 @@ def build(raw: list[dict[str, Any]], names: dict[str, str], tz: str) -> dict[str
         lo, hi = METRICS[key][2]
         pts = [p for p in parse_points(item.get("data"), tz) if lo <= p[1] <= hi]
         if pts:
-            series[key] = {"name": METRICS[key][0], "unit": item.get("unit") or "", "pts": pts}
+            unit = item.get("unit") or ""
+            if key == "rum":
+                div, unit = rum_minutes(unit, [v for _, v in pts])
+                pts = [(t, round(v / div, 1)) for t, v in pts]
+            series[key] = {"name": METRICS[key][0], "unit": unit, "pts": pts}
     return series
 
 

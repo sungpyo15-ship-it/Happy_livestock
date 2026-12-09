@@ -5,7 +5,7 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from ..charts import parse_points
+from ..charts import parse_points, rum_minutes
 from .store import XStore, days
 
 log = logging.getLogger("smxmon")
@@ -105,7 +105,12 @@ class Fetcher:
                 self.xs.put_series(kind, ref, got)
                 for k, dv in got.items():
                     have.setdefault(k, {}).update(dv)
-        return {k: {d: v for d, v in have.get(k, {}).items() if v is not None} for k in METRICS}
+        out = {k: {d: v for d, v in have.get(k, {}).items() if v is not None} for k in METRICS}
+        div, _ = rum_minutes(self.xs.meta_get("unit:rum"), list(out["rum"].values()))   # 반추: 초 → 분
+        if div != 1:
+            out["rum"] = {d: v / div for d, v in out["rum"].items()}
+            self._rum_div = div
+        return out
 
     def groups(self, farm_id: str) -> list[dict[str, Any]]:
         """우군 목록(이름·소 ID) — 6시간 저장."""
@@ -120,4 +125,7 @@ class Fetcher:
         return out
 
     def unit(self, key: str) -> str:
-        return self.xs.meta_get(f"unit:{key}") or ""
+        u = self.xs.meta_get(f"unit:{key}") or ""
+        if key == "rum" and (getattr(self, "_rum_div", 1) != 1 or u.strip().lower() in {"min", "mins", "minute", "minutes", "분"}):
+            return "분"
+        return u
