@@ -48,7 +48,7 @@ def build_dashboard(an: Analysis, mapper: AlertTypeMapper, out_path: Path) -> Pa
     write_pwa(html, out_path.parent / "app")   # 아이폰 홈 화면 앱(서버용)
     # 자동 업무지시(알림)용 판정 요약 — 서버 발송 작업이 읽음
     state = {"asOf": data["asOf"], "farms": [
-        {k: f.get(k) for k in ("id", "name", "grade", "score", "reasons", "headline", "guides")}
+        {k: f.get(k) for k in ("id", "name", "grade", "score", "reasons", "headline", "hl", "guides")}
         | {"animals": [{"label": a["label"], "types": a["types"]} for a in f["animals"][:3]],
            "checklist0": f["checklist"][0] if f["checklist"] else None,
            "cluster": f["cluster"]["text"] if f["cluster"] else ""} for f in data["farms"]]}
@@ -181,6 +181,11 @@ a.mlink{display:block;text-decoration:none;color:inherit;border-left-color:var(-
  main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  .split aside{top:auto}
 }
+.hlx{display:grid;gap:10px}.hli{display:flex;gap:10px;align-items:flex-start}
+.hli .tg{flex:none;min-width:68px;text-align:center;font-size:13px;font-weight:800;border-radius:7px;padding:3px 8px;margin-top:1px;background:var(--chip);color:var(--ink)}
+.hli.lv-bad .tg{background:var(--urgent);color:#fff}.hli.lv-warn .tg{background:#fde7c8;color:#8a4b00}.hli.lv-ok .tg{background:#dcefd3;color:#2f6a1c}
+.hli b{font-size:16.5px;font-weight:800}.hli .ac{font-size:15px;color:var(--navy);font-weight:600;margin-top:1px}
+@media (prefers-color-scheme:dark){.hli.lv-warn .tg{background:#5a3b12;color:#ffd9a8}.hli.lv-ok .tg{background:#24401b;color:#bfe3b0}}
 /* 자세히 보기: 접힘 칸(닫힌 칸은 타일처럼 2~3열, 연 칸은 전체 폭) */
 h2.more{margin-top:30px}
 .sd{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
@@ -342,7 +347,8 @@ function detail(id){
   <div class="meta">센서 ${f.herd??"-"}두 · 마지막 수집 ${f.last_ok??"없음"}${f.stale?" · <b class='neg'>⚠데이터 지연</b>":""}</div></div>
   <span class="badge lg">${f.grade} · ${f.score}점</span></div>
   <div class="dg">
-  ${B("핵심 요약", `<div class="box"><ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`)}
+  ${B("핵심 요약", `<div class="box hlx">${(f.hl||[]).length?f.hl.map(h=>`<div class="hli lv-${h.lv}"><span class="tg">${esc(h.tag)}</span><div><b>${esc(h.text)}</b>${h.act?`<div class="ac">→ ${esc(h.act)}</div>`:""}</div></div>`).join("")
+     :`<ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul>`}</div>`)}
   ${B("알림 현황 <small>24시간 두수</small>", `<div class="kpis">${(hot.length?hot:f.counts.slice(0,4)).map(c=>`<div class="kpi${c.n24?' hot':''}"><span>${esc(c.label)}</span><b>${c.n24}</b><small>72h ${c.n72}</small></div>`).join("")}</div>
   <div class="note">건강알림 24h <b>${f.health_d0}두</b> · 전일 ${f.health_d1}두 · 7일평균 ${f.health_7d??"-"}두${f.surge?" · <b class='neg'>급증</b>":""}${hot.length<f.counts.length?` · 0두 항목 ${f.counts.length-hot.length}개 숨김`:""}</div>`)}
   ${B(`지금 할 조치 <small>해당 신호 ${gids.length}개</small>`, gids.length

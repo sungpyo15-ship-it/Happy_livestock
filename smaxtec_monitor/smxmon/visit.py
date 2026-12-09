@@ -85,25 +85,72 @@ def checklist(s: FarmSummary) -> list[tuple[str, str]]:
     return items
 
 
-def headline(s: FarmSummary) -> list[str]:
-    """핵심요약 3줄 이내."""
-    lines = []
+def _cluster_key(interp: str) -> tuple[str, str]:
+    """집단신호 해석 문장 → (현상 키워드, 할 일 키워드)."""
+    if "SARA" in interp:
+        k, act = "반추↓+pH↓", "산독증 의심: 농후사료·TMR 점검"
+    elif "동시 다발" in interp:
+        k, act = "체온↑·반추↓ 동시", "감염 의심: 수의사·격리"
+    elif "체온 상승 다발" in interp:
+        k, act = "체온↑ 다발", "감염·고온 의심: 환기·음수·수의사"
+    elif "반추 감소 다발" in interp:
+        k, act = "반추↓ 다발", "사료·급여 점검(배합·원료·잔량)"
+    else:
+        k, act = "체온·반추 알림 다발", "원인 확인"
+    if interp.startswith("[고온스트레스"):
+        act = "고온스트레스 동반: 환기·음수·차광 우선"
+    return k, act
+
+
+def _short_flag(f: str) -> str:
+    import re
+    f = re.sub(r"반추 ([+-]\d+)분\(([+-]\d+)%\)", r"반추 \1분(\2%)", f)
+    f = re.sub(r"누운 시간 감소 ([+-]\d+)분", r"누운 시간 \1분", f)
+    f = re.sub(r"누운 시간 부족 ([\d.]+)h\(기준 [\d.]+h\)", r"누운 시간 \1h 부족", f)
+    f = re.sub(r"함께 눕기 감소 ([+-]\d+)%p", r"함께 눕기 \1%p", f)
+    return f.replace("-", "−")
+
+
+def headline_items(s: FarmSummary) -> list[dict[str, str]]:
+    """핵심 요약: [태그] 핵심 단어 → 할 일. 중요한 것부터, 4줄 이내. lv = bad/warn/ok."""
+    out: list[dict[str, str]] = []
     if s.cluster:
-        lines.append(f"집단신호 {s.cluster.n_animals}두 ({s.cluster.window_start:%m/%d %H:%M}~"
-                     f"{s.cluster.window_end:%H:%M}) — {s.cluster.interpretation.split('.')[0]}")
-    trend = f"건강알림 24h {s.health_d0}두 (전일 {s.health_d1}두"
-    trend += f", 7일평균 {s.health_7d_avg}두)" if s.health_7d_avg is not None else ")"
-    if s.surge:
-        trend += f" — 급증({s.surge_reason})"
-    lines.append(trend)
+        k, act = _cluster_key(s.cluster.interpretation)
+        out.append({"tag": "집단신호", "lv": "bad",
+                    "text": f"{k} {s.cluster.n_animals}두 ({s.cluster.window_start:%m/%d %H}시~{s.cluster.window_end:%H}시)", "act": act})
     rn = getattr(s, "rum_nofever", None)
     if rn:
-        who = ([f"{rn['n']}두({', '.join(rn['animals'][:5])}{' 외' if rn['n'] > 5 else ''})"] if rn["n"] >= rn["need"] else []) + rn["groups"][:2]
-        lines.append(f"반추 급감·체온 정상: {' · '.join(who)} — 사료·반추위 원인 점검(조치 가이드)")
-    flagged = [f"{g.group_name} {', '.join(g.flags)}" for g in s.behaviour if g.flags and INCOMPLETE not in g.flags]
+        n = f"{rn['n']}두" if rn["n"] >= rn["need"] else " · ".join(rn["groups"][:2])
+        out.append({"tag": "사료", "lv": "warn", "text": f"반추↓·체온 정상 {n}", "act": "사료·반추위 원인 점검"})
+    avg = f" · 7일평균 {s.health_7d_avg:g}" if s.health_7d_avg is not None else ""
+    if s.surge:
+        out.append({"tag": "알림 급증", "lv": "bad", "text": f"건강알림 {s.health_d0}두 (전일 {s.health_d1}{avg})",
+                    "act": "알림 개체 우선 확인"})
+    else:
+        out.append({"tag": "건강알림", "lv": "warn" if s.health_d0 else "ok",
+                    "text": f"24시간 {s.health_d0}두 (전일 {s.health_d1}{avg})", "act": ""})
+    def flags_txt(fl):
+        out, prev = [], ""
+        for x in map(_short_flag, fl):
+            p = "누운 시간 " if x.startswith("누운 시간 ") else ""
+            out.append(x[len(p):] if p and prev == p else x)
+            prev = p
+        return ", ".join(out)
+    flagged = [f"{g.group_name} {flags_txt(g.flags)}" for g in s.behaviour if g.flags and INCOMPLETE not in g.flags]
     if flagged:
-        lines.append("그룹행동: " + " / ".join(flagged[:3]))
-    return lines
+        out.append({"tag": "그룹", "lv": "warn", "text": " / ".join(flagged[:2]) + (f" 외 {len(flagged) - 2}" if len(flagged) > 2 else ""),
+                    "act": "사료·우사 환경 확인"})
+    t = s.transition
+    if t is not None and getattr(t, "flags", None) and len(out) < 4:
+        out.append({"tag": "전환기", "lv": "warn", "text": " · ".join(t.flags[:2]), "act": "건유후기·분만 전후 사양"})
+    if len(out) == 1 and out[0]["lv"] == "ok":
+        out[0]["act"] = "특이 신호 없음 · 정기 점검"
+    return out[:4]
+
+
+def headline(s: FarmSummary) -> list[str]:
+    """핵심요약 문장(엑셀·업무지시용) — '태그: 핵심 → 할 일'."""
+    return [f"{h['tag']}: {h['text']}" + (f" → {h['act']}" if h["act"] else "") for h in headline_items(s)]
 
 
 def farm_payload(s: FarmSummary, an: Analysis, mapper: AlertTypeMapper, bench: dict) -> dict[str, Any]:
@@ -115,7 +162,7 @@ def farm_payload(s: FarmSummary, an: Analysis, mapper: AlertTypeMapper, bench: d
         "last_ok": f"{s.last_ok_at:%m/%d %H:%M}" if s.last_ok_at else None, "stale": s.stale,
         "health_d0": s.health_d0, "health_animals": s.health_animals_d0, "health_events": s.health_events_d0,
         "health_d1": s.health_d1,
-        "health_7d": s.health_7d_avg, "surge": s.surge, "reasons": s.reasons, "headline": headline(s),
+        "health_7d": s.health_7d_avg, "surge": s.surge, "reasons": s.reasons, "headline": headline(s), "hl": headline_items(s),
         "counts": [{"label": mapper.label(c), "n24": s.counts_d0.get(c, 0), "n72": s.counts_72h.get(c, 0)}
                    for c in KPI_TYPES],
         "trend": [{"d": f"{d:%m/%d}", "n": n} for d, n in sorted(s.trend.items())],
