@@ -55,7 +55,35 @@ background:var(--navy);color:#fff;text-decoration:none;cursor:pointer}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}
 .st-ok{color:var(--ok);font-weight:700}.st-failed,.st-login_failed{color:var(--bad);font-weight:700}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tabs{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0;margin:-6px 0}
+.tab{flex:0 0 auto;background:var(--card);color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px}
+.tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+@media (prefers-color-scheme:dark){.tab.on{color:#10151b}}
+.pane{display:grid;gap:14px}.js .pane{display:none}.js .pane.on{display:grid}
+.fl>div{padding:12px 0;border-top:1px solid var(--line)}.fl>div:first-child{border-top:0;padding-top:2px}
+.fr{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.fi{display:grid;gap:8px}.fi .row>*{flex:0 0 auto}
+.up{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.up input[type=file]{flex:1 1 180px;min-width:0;font-size:14px}
+.up select,.up input[type=date]{flex:1 1 140px;width:auto}
+.sm{padding:8px 12px;font-size:14px;white-space:nowrap}
+details.fold{display:block}details.fold>summary{font-weight:700;color:var(--navy);cursor:pointer;font-size:16px;list-style:none}
+details.fold>summary::-webkit-details-marker{display:none}details.fold>summary::after{content:"▸";float:right;color:var(--sub)}
+details.fold[open]>summary::after{content:"▾"}details.fold>*+*{margin-top:10px}
 """
+
+TABS_JS = """<script>(function(){
+  document.documentElement.classList.add('js');
+  const tabs=[...document.querySelectorAll('.tab')]; if(!tabs.length) return;
+  const show=t=>{if(!document.getElementById('p-'+t)) t=tabs[0].dataset.t;
+    tabs.forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
+    try{localStorage.setItem('acct-tab',t)}catch(e){}};
+  tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
+  let t=(location.hash||'').slice(1); if(!t){try{t=localStorage.getItem('acct-tab')}catch(e){}}
+  show(t||'files');
+})();</script>"""
+
 
 
 PUSH_JS = """<script>
@@ -260,70 +288,103 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     @app.get("/account")
     def account(msg: str = "", ok: str = ""):
         user, csrf = need_login()
-        d = store.user_dir(user.uid) / "reports"
-        files = [("daily", "일일 리포트(엑셀)", "smaxtec_daily_*.xlsx"), ("visit", "방문요약(엑셀)", "방문요약_*.xlsx"),
-                 ("trialrep", "투입비교 보고서(엑셀)", "투입비교_*.xlsx"), ("validate", "판정검증(엑셀)", "판정검증_2*.xlsx")]
-        links = "".join(f'<a class="btn ghost" href="/files/{k}">{lbl}</a>' for k, lbl, pat in files
-                        if any(d.glob(pat)))
-        if any(k.startswith("act:") for k in store.notes(user.uid)):
-            links += '<a class="btn ghost" href="/files/actions">조치 기록(엑셀)</a>'
         st = STATUS_TXT.get(user.status, user.status)
+        admin = bool(store.admin) and user.username == store.admin
+        tabs = [("files", "파일 관리"), ("push", "알림"), ("me", "계정")] + ([("admin", "관리자")] if admin else [])
         body = f"""
         {f'<div class="msg">{html.escape(msg)}</div>' if msg else ''}{f'<div class="okmsg">{html.escape(ok)}</div>' if ok else ''}
-        <div class="card"><h1>계정</h1>
-          <p><b>{html.escape(user.username)}</b> · 담당 목장 {user.farms or '-'}곳 · <a href="/guide">사용 설명서</a></p>
+        <div class="card"><div class="hd"><h1>계정</h1><a class="sub" href="/guide">사용 설명서</a></div>
+          <p><b>{html.escape(user.username)}</b> · 담당 목장 {user.farms or '-'}곳</p>
           <p class="sub">상태: <span class="st-{user.status}">{st}</span>{' — ' + html.escape(user.message) if user.message else ''}<br>
           마지막 정상 수집: {user.last_ok or '없음'} · 자동 갱신: {schedule_text()}</p>
           <form method="post" action="/refresh"><input type="hidden" name="csrf" value="{csrf}">
-            <button type="submit">지금 새로고침</button></form></div>
-        {f'<div class="card"><h2>파일 받기</h2><div class="row">{links}</div></div>' if links else ''}
-        <div class="card"><h2>사료·첨가제 투입 기록</h2>
-          <p class="sub">양식을 받아 엑셀에서 작성한 뒤 올리면 다음 갱신 때 앱 '투입비교'에 결과가 나옵니다.</p>
-          <a class="btn ghost" href="/files/trials">투입기록 양식/현재 파일 받기</a>
-          <form method="post" action="/trials" enctype="multipart/form-data" class="row">
-            <input type="hidden" name="csrf" value="{csrf}">
-            <input type="file" name="file" id="trialfile" accept=".xlsx" required>
-            <button type="submit">올리기</button></form></div>
-        <div class="card"><h2>알림 받기 (이 기기)</h2>
+            <button type="submit" style="width:100%">지금 새로고침</button></form></div>
+        <nav class="tabs" role="tablist">{''.join(f'<button type="button" class="tab" data-t="{k}">{v}</button>' for k, v in tabs)}</nav>
+        <section class="pane" id="p-files">{files_hub(user, csrf, admin)}</section>
+        <section class="pane" id="p-push"><div class="card"><h2>알림 받기 (이 기기)</h2>
           <p class="sub">켜 두면 매일 08:00 '오늘 할 일'(긴급·우선 목장)과 14:00 추가분이 이 휴대폰에 알림으로 옵니다.
           아이폰은 iOS 16.4 이상, Safari 공유 → <b>홈 화면에 추가</b>한 앱에서 눌러야 합니다.</p>
           <p>등록된 기기: <b>{len(store.subs('u:' + user.uid))}대</b> <span id="pushst" class="sub"></span></p>
           <div class="row"><button type="button" data-c="{html.escape(csrf)}" onclick="smxSub('/push/subscribe', {{'X-CSRF': this.dataset.c}})">이 기기에서 알림 받기</button>
           <form method="post" action="/push/test"><input type="hidden" name="csrf" value="{csrf}"><button class="ghost" type="submit">시험 알림 보내기</button></form>
           <form method="post" action="/push/off"><input type="hidden" name="csrf" value="{csrf}"><button class="ghost" type="submit">내 알림 모두 끄기</button></form></div>
-          {PUSH_JS}<script>{NAV_JS}</script></div>
-        {dhi_card(user, csrf)}
-        <div class="card"><h2>로그아웃 · 연결 해제</h2>
+          {PUSH_JS}<script>{NAV_JS}</script></div></section>
+        <section class="pane" id="p-me"><div class="card"><h2>로그아웃 · 연결 해제</h2>
           <form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}">
             <button class="ghost" type="submit">로그아웃 (이 기기)</button></form>
           <form method="post" action="/delete" class="card" style="border:0;padding:0">
             <input type="hidden" name="csrf" value="{csrf}">
             <label style="flex-direction:row;display:flex;gap:8px;align-items:center">
               <input type="checkbox" name="confirm" id="confirm" value="yes" required> 저장된 비밀번호와 수집 데이터를 모두 삭제합니다</label>
-            <button class="danger" type="submit">연결 해제</button></form></div>
-        {admin_html(user, csrf) if store.admin and user.username == store.admin else guide_dl_html()}"""
+            <button class="danger" type="submit">연결 해제</button></form></div></section>
+        {f'<section class="pane" id="p-admin">{admin_html(user, csrf)}</section>' if admin else ''}
+        {TABS_JS}"""
         return _page("계정", body)
 
-    def dhi_card(user, csrf) -> str:
-        from ..config import load_toml
-        if not load_toml("rules.toml").get("features", {}).get("dhi", False) and os.getenv("SMX_FEATURE_DHI") != "1":     # 검정성적은 다른 앱에서 관리 중 — 숨김
-            return ""
-        return f"""<div class="card"><h2>검정성적 올리기</h2>
-  <p class="sub">검정 기관·목장 프로그램에서 받은 검정성적 엑셀(.xlsx)을 그대로 올리면 머리글(관리번호·이표·유량·유지방·체세포 등)로 열을 찾아
-  센서 개체와 연결합니다. 결과: 목장 상세 '4-3. 검정성적·경제성'(알림 소 유량 손실 추정).</p>
-  <form method="post" action="/dhi" enctype="multipart/form-data" class="row">
-    <input type="hidden" name="csrf" value="{csrf}">
-    <select name="farm" required><option value="">목장 선택</option>{farm_opts(user)}</select>
-    <input type="date" name="test_date" title="파일에 검정일이 없을 때만">
-    <input type="file" name="file" accept=".xlsx" required>
-    <button type="submit">올리기</button></form>
-  <a class="btn ghost" href="/files/dhi_template">직접 입력용 양식</a></div>"""
+    def fold(h: str, open_: bool = False) -> str:
+        """카드 → 접었다 펴는 칸(제목만 보이게)."""
+        h = h.strip()
+        m = re.match(r'<div class="card"><h2>(.*?)</h2>', h, re.S)
+        if not m or not h.endswith("</div>"):
+            return h
+        return f'<details class="card fold"{" open" if open_ else ""}><summary>{m.group(1)}</summary>{h[m.end():-6]}</details>'
 
-    def guide_dl_html() -> str:
-        return """<div class="card"><h2>조치 가이드</h2>
-          <p class="sub">알림·현상별 '먼저 확인 → 바로 할 조치 → 수의사 연락 기준 → 근거' 전체를 엑셀로 받습니다.
-          고칠 내용을 적어 보내 주시면 팀 전체 앱에 반영합니다.</p>
-          <div class="row"><a class="btn ghost" href="/admin/guides.xlsx">조치 가이드 엑셀 받기</a></div></div>"""
+    def dhi_on() -> bool:
+        from ..config import load_toml
+        return bool(load_toml("rules.toml").get("features", {}).get("dhi", False)) or os.getenv("SMX_FEATURE_DHI") == "1"
+
+    def files_hub(user, csrf, admin: bool) -> str:
+        """파일 받기·올리기를 한 곳에 — 위: 받기만(리포트), 아래: 받아서 고쳐 올리는 파일."""
+        d = store.user_dir(user.uid) / "reports"
+
+        def newest(pat):
+            fs = sorted(d.glob(pat), key=lambda p: p.stat().st_mtime)
+            return time.strftime("%m/%d %H:%M", time.localtime(fs[-1].stat().st_mtime)) if fs else None
+        reps = [("daily", "일일 리포트", "smaxtec_daily_*.xlsx", "목장별 알림·판정·조치가이드"),
+                ("visit", "방문요약", "방문요약_*.xlsx", "목장 방문용 1장 요약"),
+                ("trialrep", "투입비교 보고서", "투입비교_*.xlsx", "사료·첨가제 투입 전후 비교")]
+        if admin:
+            reps.append(("validate", "판정검증", "판정검증_2*.xlsx", "판정 기준 검증 결과(외부 공유 금지)"))
+        rows = []
+        for k, lbl, pat, desc in reps:
+            t = newest(pat)
+            if t:
+                rows.append((lbl, f"{desc} · {t}", f'<a class="btn ghost sm" href="/files/{k}">받기</a>'))
+        if any(k.startswith("act:") for k in store.notes(user.uid)):
+            rows.append(("조치 기록", "목장 조치·결과 기록과 전후 알림 변화", '<a class="btn ghost sm" href="/files/actions">받기</a>'))
+        dl = ("".join(f'<div class="fr"><div><b>{l}</b><div class="sub">{x}</div></div>{b}</div>' for l, x, b in rows)
+              or '<div class="sub">아직 만들어진 리포트가 없습니다(첫 수집 후 생김).</div>')
+
+        def up(action: str, fid: str, extra: str = "") -> str:
+            return (f'<form method="post" action="{action}" enctype="multipart/form-data" class="up">'
+                    f'<input type="hidden" name="csrf" value="{csrf}">{extra}'
+                    f'<input type="file" name="file" id="{fid}" accept=".xlsx" required><button type="submit" class="sm">올리기</button></form>')
+
+        items = []
+        items.append(("사료·첨가제 투입 기록", "양식을 받아 엑셀에 적어 올리면 다음 갱신 때 앱 '투입비교'에 결과가 나옵니다.",
+                      '<a class="btn ghost sm" href="/files/trials">양식·현재 파일 받기</a>', up("/trials", "trialfile")))
+        from ..actions import guides, is_custom
+        if admin:
+            gst = f"{'<b>직접 올린 내용</b>' if is_custom() else '기본 내용'} 사용 중 ({len(guides())}개)"
+            reset = (f'<form method="post" action="/admin/guides/reset"><input type="hidden" name="csrf" value="{csrf}">'
+                     f'<button class="ghost sm" type="submit">기본 내용으로 되돌리기</button></form>') if is_custom() else ""
+            items.append(("조치 가이드 편집", f"알림·현상별 확인 → 조치 → 수의사 연락 기준 → 근거. 받아서 고쳐 올리면 팀 전체 앱·방문요약·엑셀에 반영 · {gst}",
+                          '<a class="btn ghost sm" href="/admin/guides.xlsx">조치 가이드 엑셀 받기</a>' + reset, up("/admin/guides", "guidefile")))
+            items.append(("목장 담당자(딜러·판매과장)", "업무지시·발정 알림에 쓰는 연락처. 엑셀로 한 번에 넣거나 목장 상세에서 직접 고칠 수 있습니다.",
+                          '<a class="btn ghost sm" href="/admin/contacts.xlsx">담당자 엑셀 받기</a>', up("/admin/contacts", "contactfile")))
+        else:
+            items.append(("조치 가이드", "알림·현상별 확인 → 조치 → 수의사 연락 기준 → 근거 전체. 고칠 내용을 적어 보내 주시면 팀 전체 앱에 반영합니다.",
+                          '<a class="btn ghost sm" href="/admin/guides.xlsx">조치 가이드 엑셀 받기</a>', ""))
+        if dhi_on():
+            items.append(("검정성적 올리기", "검정 기관·목장 프로그램 엑셀(.xlsx)을 그대로 올리면 머리글로 열을 찾아 센서 개체와 연결합니다.",
+                          '<a class="btn ghost sm" href="/files/dhi_template">직접 입력용 양식</a>',
+                          up("/dhi", "dhifile", f'<select name="farm" required><option value="">목장 선택</option>{farm_opts(user)}</select>'
+                                                f'<input type="date" name="test_date" title="파일에 검정일이 없을 때만">')))
+        ed = "".join(f'<div class="fi"><div><b>{t}</b><div class="sub">{x}</div></div><div class="row">{b}</div>{u}</div>'
+                     for t, x, b, u in items)
+        return (f'<div class="card"><h2>리포트 받기</h2><div class="fl">{dl}</div></div>'
+                f'<div class="card"><h2>받아서 고쳐 올리는 파일</h2><p class="sub">① 받기 → ② 엑셀에서 수정 → ③ 같은 칸에서 올리기</p>'
+                f'<div class="fl">{ed}</div></div>')
 
     def schedule_text() -> str:
         p = store.root / "schedule.txt"
@@ -363,7 +424,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             <input type="hidden" name="username" value="{html.escape(a['username'])}">
             <button class="ghost" type="submit" style="padding:4px 8px;font-size:13px">삭제</button></form></td></tr>"""
             for a in allowed)
-        return f"""<div class="card"><h2>관리자 — 팀원 등록</h2>
+        team = f"""<div class="card"><h2>관리자 — 팀원 등록 · 사용 현황</h2>
           <p class="sub">여기에 등록한 smaXtec 아이디만 로그인할 수 있습니다. 삭제하면 그 팀원의 저장 비밀번호·데이터도 삭제됩니다.</p>
           <form method="post" action="/admin/allow" class="row"><input type="hidden" name="csrf" value="{csrf}">
             <input type="email" name="username" id="newuser" placeholder="팀원 smaXtec 아이디(이메일)" required>
@@ -375,17 +436,10 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
           <h2>최근 로그인 기록</h2>
           <table><tr><th>시각</th><th>아이디</th><th>결과</th></tr>{events}</table>
           <p class="sub">등록 안 됨 = 허용 목록에 없음(철자 확인) · 비밀번호 거절 = smaXtec 이 거절(웹 로그인 확인, 웹은 되면 리얼팜에 API 조회 권한 문의)</p></div>
-        {dispatch_html(csrf)}
-        {heat_admin_html(csrf)}
-        {guides_html(csrf)}
-        <div class="card"><h2>관리자 — 목장 담당자(딜러·판매과장)</h2>
-          <p class="sub">긴급·우선 목장 업무지시 문자에 쓰는 연락처입니다. 엑셀로 한 번에 넣거나, 각 팀원이 목장 상세에서 직접 고칠 수 있습니다.</p>
-          <div class="row"><a class="btn ghost" href="/admin/contacts.xlsx">담당자 엑셀 받기</a></div>
-          <form method="post" action="/admin/contacts" enctype="multipart/form-data" class="row">
-            <input type="hidden" name="csrf" value="{csrf}">
-            <input type="file" name="file" id="contactfile" accept=".xlsx" required>
-            <button type="submit">올리기</button></form></div>
-        {validate_html(user, csrf)}"""
+"""
+        return ('<p class="sub" style="margin:0 2px">눌러서 펼치기 · 조치 가이드·목장 담당자 엑셀은 \'파일 관리\' 탭</p>'
+                + "".join(fold(x, i == 0) for i, x in enumerate(
+                    [team, dispatch_html(csrf), heat_admin_html(csrf), validate_html(user, csrf)])))
 
     def dispatch_html(csrf: str) -> str:
         if request.host_url.startswith("https://"):
@@ -486,21 +540,6 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
           <p class="sub">지금: <b>{'켜짐' if on else '꺼짐'}</b>{' · 시험 모드' if on and test else ''} · {html.escape(lst)}</p>
           <form method="post" action="/admin/heat/now"><input type="hidden" name="csrf" value="{csrf}">
             <button class="ghost" type="submit">지금 발정 알림 실행</button></form></div>"""
-
-    def guides_html(csrf: str) -> str:
-        from ..actions import guides, is_custom
-        st = (f"<b>관리자가 올린 내용</b> 사용 중 ({len(guides())}개)" if is_custom()
-              else f"기본 내용 사용 중 ({len(guides())}개)")
-        return f"""<div class="card"><h2>관리자 — 조치 가이드 편집</h2>
-          <p class="sub">알림별 '먼저 확인 → 바로 할 조치 → 수의사 연락 기준 → 근거' 문구를 엑셀로 받아 고친 뒤 올리면 팀원 전체 앱·방문요약·엑셀에 반영됩니다.</p>
-          <p>{st}</p>
-          <div class="row"><a class="btn ghost" href="/admin/guides.xlsx">조치 가이드 엑셀 받기</a></div>
-          <form method="post" action="/admin/guides" enctype="multipart/form-data" class="row">
-            <input type="hidden" name="csrf" value="{csrf}">
-            <input type="file" name="file" id="guidefile" accept=".xlsx" required>
-            <button type="submit">올리기</button></form>
-          {f'<form method="post" action="/admin/guides/reset"><input type="hidden" name="csrf" value="{csrf}"><button class="ghost" type="submit">기본 내용으로 되돌리기</button></form>' if is_custom() else ''}
-        </div>"""
 
     def validate_html(user: User, csrf: str) -> str:
         d = store.user_dir(user.uid) / "reports"
