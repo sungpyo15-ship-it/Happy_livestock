@@ -16,7 +16,7 @@ from ..config import load_toml
 from ..normalize import AlertTypeMapper
 from .analysis import DESIGNS, compute, split_labels
 from .fetch import METRICS, Fetcher, FetchLimit
-from .report import CAUTION, build_pptx, build_xlsx, daily_rows, metric_rows, p_txt, phase_avg_rows, range_rows
+from .report import CAUTION, build_pptx, build_xlsx, daily_rows, metric_rows, p_txt, phase_avg_rows, range_rows, rum_band_rows
 from .store import XStore
 
 log = logging.getLogger("smxmon")
@@ -109,6 +109,11 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
             path += ("L" if pen else "M") + f"{X(i):.1f},{Y(v):.1f}"
             pen = True
         out.append(f"<path d='{path}' fill='none' stroke='{col}' stroke-width='{wd}'/>")
+    if key == "rum" and r.get("rum_bands"):                         # 착유 반추 기준선 400·450·500·550분
+        for lv in (400, 450, 500, 550):
+            if mn < lv < mx:
+                out.append(f"<line x1='{L}' x2='{W - R}' y1='{Y(lv):.1f}' y2='{Y(lv):.1f}' stroke='#d9631e' stroke-dasharray='6 5' stroke-width='1.2' opacity='.7'/>"
+                           f"<text x='{W - R - 2}' y='{Y(lv) - 3:.1f}' font-size='15' fill='#d9631e' text-anchor='end' opacity='.9'>{lv}</text>")
     tv = [(i, d["test"].get(key)) for i, d in enumerate(daily) if d["test"].get(key) is not None]
     if tv:                                                          # 시험군 최고·최저 표시
         for (i, v), lab, col, dy in ((max(tv, key=lambda x: x[1]), "최고", "#c62828", -10), (min(tv, key=lambda x: x[1]), "최저", "#1f4e78", 24)):
@@ -385,13 +390,23 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
                 st = (m[a["key"]].get("stats") or {}).get("투입")
                 return "" if not st else (f"<br><span class='sub'>투입 중 최고 <b style='color:#c62828'>{_n(st['max'])}</b>({st['max_d'][5:].replace('-', '/')})"
                                           f" · 최저 <b>{_n(st['min'])}</b>({st['min_d'][5:].replace('-', '/')})</span>")
-            lines = "".join(f"<div><span class='sub'>{e(a['label'])} 평균 (전 → 투입 → 후)</span><br>{_n(m[a['key']]['투입 전'])} → <b>{_n(m[a['key']]['투입'])}</b>"
+            bd = m.get("band") or {}
+            bt = lambda a, p: (f" <span class='sub'>[{e(bd[a['key']][p])}]</span>" if bd.get(a["key"], {}).get(p) else "")  # noqa: E731
+            lines = "".join(f"<div><span class='sub'>{e(a['label'])} 평균 (전 → 투입 → 후)</span><br>{_n(m[a['key']]['투입 전'])}{bt(a, '투입 전')} → <b>{_n(m[a['key']]['투입'])}</b>{bt(a, '투입')}"
                             + (f" → <span style='color:#d9631e'>{_n(m[a['key']]['종료 후'])}</span>" if m[a['key']]['종료 후'] is not None else "")
                             + mm(a) + "</div>" for a in r["arms"])
             cards.append(f"""<div class="card"><h2>{e(m['name'])} <span class="sub">{e(m['unit'])} · 일평균</span></h2>{svg_chart(r, m['key'])}{legend}
               <div class="kpi">{lines}<div><span class="sub">{'순효과(대조 보정)' if m.get('net') is not None else '변화'}</span>
               <b style="color:{VCOL.get(m['verdict'], 'inherit')}">{'-' if eff is None else f'{eff:+.2f}'}</b>
               <span style="color:{VCOL.get(m['verdict'], 'var(--sub)')};font-weight:700">{e(m['verdict'])}</span> <span class="sub">p {p_txt(m.get('p'))}</span></div></div></div>""")
+        hb, rb_ = rum_band_rows(r)
+        if rb_:
+            idx = next((i for i, m in enumerate(r["metrics"]) if m["key"] == "rum"), len(cards) - 1)
+            cards.insert(idx + 1, f"""<div class="card"><h2>착유 반추 구간 판정 <span class="sub">400·450·500·550분</span></h2>
+              {table_html(hb, rb_)}
+              <div class="sub">판정: 400분 미만 위험 · 400~450 부족 · 450~500 보통 · 500~550 양호 · 550 이상 우수 ·
+              괄호 = {e(r['rum_bands']['basis'])} 비율({'개체별 구간 평균' if r['rum_bands']['basis'] == '두수' else '하루하루 일평균'} 기준)</div>
+              <div class="row" style="gap:6px"><button type="button" class="chip on" data-tsv="{e(tsv(hb, rb_))}" onclick="xcopy(this)">반추 구간표 복사</button></div></div>""")
         h, mh = metric_rows(r)
         msg_card = ""
         if r["messages"]:

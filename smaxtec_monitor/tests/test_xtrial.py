@@ -143,7 +143,7 @@ def test_reports(db, tmp_path):
         assert len(wb["그래프"]._charts) == 4
         prs = Presentation(io.BytesIO(build_pptx(t, r)))
         texts = [sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame]
-        assert len(prs.slides) == 3 + 4 + 1 + 1 and any("반추 일평균" in x for x in texts)
+        assert len(prs.slides) == 3 + 4 + 1 + 1 + 1 and any("반추 일평균" in x for x in texts)
         assert any("투입 중 최고" in x for x in texts)
         from lxml import etree
         xml = "".join(etree.tostring(sh.chart._chartSpace, encoding="unicode") for sh in prs.slides[3].shapes if sh.has_chart)
@@ -252,3 +252,31 @@ def test_rum_minutes():
     assert rum_minutes("", [28000.0]) == (60.0, "분")      # 단위 없이 하루 1440 넘으면 초로 봄
     assert rum_minutes("", [480.0]) == (1.0, "")
     assert rum_minutes("min", [480.0]) == (1.0, "분")
+
+
+def test_rum_bands(db, tmp_path):
+    import io
+    from openpyxl import load_workbook
+    from pptx import Presentation
+    from smxmon.xtrial.analysis import rum_band_label
+    from smxmon.xtrial.report import build_pptx, build_xlsx, rum_band_rows
+    assert [rum_band_label(v) for v in (399.9, 400, 449, 450, 520, 550, 600)] == [
+        "400분 미만 위험", "400~450분 부족", "400~450분 부족", "450~500분 보통", "500~550분 양호", "550분 이상 우수", "550분 이상 우수"]
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    r = compute(trial(), Fetcher(FakeAPI(), XStore(tmp_path / "x.db"), today=TODAY), db, mapper, TODAY)
+    rb = r["rum_bands"]
+    assert rb["basis"] == "일수" and len(rb["bands"]) == 5
+    pre = next(x for x in rb["rows"] if x["phase"] == "투입 전")
+    assert sum(pre["counts"]) == pre["n"] and pre["band"]
+    assert any(s.startswith("반추(착유우 기준)") for s in r["summary"])
+    rum = next(m for m in r["metrics"] if m["key"] == "rum")
+    assert rum["band"]["test"]["투입"]
+    h, rows = rum_band_rows(r)
+    assert h[0] == "구간" and "500~550분(양호)" in h and len(rows) == len(rb["rows"])
+    vals = [c.value for row in load_workbook(io.BytesIO(build_xlsx(trial(), r)))["결과 요약"].iter_rows() for c in row]
+    assert "4. 착유 반추 구간 판정 (400·450·500·550분)" in vals
+    prs = Presentation(io.BytesIO(build_pptx(trial(), r)))
+    assert any("착유 반추 구간 판정" in sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
+    ra = compute(trial(design="animals", test_animals="101 102 103 104", ctrl_animals="201 202 203 204"),
+                 Fetcher(FakeAPI(), XStore(tmp_path / "y.db"), today=TODAY), db, mapper, TODAY)
+    assert ra["rum_bands"]["basis"] == "두수" and rum_band_rows(ra)[0][0] == "군"

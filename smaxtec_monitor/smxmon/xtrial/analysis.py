@@ -24,6 +24,23 @@ DESIGNS = {"prepost": "한 목장 투입 전후", "farms": "시험 목장 vs 대
 GOOD = {"rum": 1, "act": 0, "temp": 0, "water": 1}          # 1 = 늘면 개선, 0 = 방향 판정 없이 증가·감소만
 LACT_KW = ("착유", "lact", "milk", "비유")
 PH = ("투입 전", "적응", "투입", "종료 후")
+# 착유우 하루 반추 시간(분) 구간 — (하한, 상한, 구간, 판정)
+RUM_BANDS = [(None, 400, "400분 미만", "위험"), (400, 450, "400~450분", "부족"), (450, 500, "450~500분", "보통"),
+             (500, 550, "500~550분", "양호"), (550, None, "550분 이상", "우수")]
+
+
+def rum_band(v: float | None) -> int | None:
+    if v is None:
+        return None
+    for i, (lo, hi, _, _) in enumerate(RUM_BANDS):
+        if (lo is None or v >= lo) and (hi is None or v < hi):
+            return i
+    return None
+
+
+def rum_band_label(v: float | None) -> str:
+    i = rum_band(v)
+    return "" if i is None else f"{RUM_BANDS[i][2]} {RUM_BANDS[i][3]}"
 
 
 def one_sample_p(xs: list[float]) -> float | None:
@@ -329,8 +346,43 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
                 r["msg"] = sum(1 for e in events if e["aid"] == ref and e["phase"] == "투입")
                 animals.append(r)
 
+    # ── 착유 반추 구간(분) ──
+    rum_bands = None
+    rum_vals = [v for a in arms for v in daily_arm[a["key"]].get("rum", {}).values()]
+    if rum_vals and (units.get("rum") == "분" or (not units.get("rum") and 150 <= statistics.median(rum_vals) <= 900)):
+        basis = "두수" if design == "animals" else "일수"
+        brows = []
+        for a in arms:
+            for p in ("투입 전", "투입", "종료 후"):
+                if design == "animals":
+                    vs = [_mean(in_ph(p, per_unit[a["key"]][ref].get("rum", {}))) for ref in per_unit[a["key"]]]
+                else:
+                    vs = in_ph(p, daily_arm[a["key"]].get("rum", {}))
+                vs = [v for v in vs if v is not None]
+                if not vs:
+                    continue
+                cnts = [0] * len(RUM_BANDS)
+                for v in vs:
+                    cnts[rum_band(v)] += 1
+                m_ = _mean(in_ph(p, daily_arm[a["key"]].get("rum", {})))
+                brows.append({"arm": a["label"], "key": a["key"], "phase": p, "mean": m_, "band": rum_band_label(m_),
+                              "counts": cnts, "n": len(vs), "ok": sum(cnts[3:])})
+        rum_bands = {"basis": basis, "bands": [f"{b[2]}({b[3]})" for b in RUM_BANDS], "rows": brows}
+        for m in metrics:
+            if m["key"] == "rum":
+                m["band"] = {a["key"]: {p: rum_band_label(m[a["key"]][p]) for p in ("투입 전", "투입", "종료 후")} for a in arms}
+                for x in brows:
+                    x["share"] = round(x["ok"] / x["n"] * 100) if x["n"] else None
+
     # ── 요약 ──
     summary = []
+    rum_line = None
+    if rum_bands:
+        tb = {x["phase"]: x for x in rum_bands["rows"] if x["key"] == "test"}
+        if "투입 전" in tb and "투입" in tb:
+            b, af = tb["투입 전"], tb["투입"]
+            rum_line = (f"반추(착유우 기준): 투입 전 {b['mean']:.0f}분 [{b['band']}] → 투입 {af['mean']:.0f}분 [{af['band']}] · "
+                           f"500분 이상 {rum_bands['basis']} 비율 {round(b['ok'] / b['n'] * 100)}% → {round(af['ok'] / af['n'] * 100)}%")
     for m in metrics:
         if m["verdict"].endswith(("(유의)", "경향")):
             eff = m.get("net") if m.get("net") is not None else m.get("delta")
@@ -344,6 +396,8 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
                            + ("" if m["p"] is None else f" (p={m['p']:.3f})"))
     if not summary:
         summary.append("투입 전후로 통계적으로 뚜렷한 차이는 아직 확인되지 않음(기간 연장·두수 확대 검토)")
+    if rum_line:
+        summary.append(rum_line)
     trial_days = pdays("투입")
     if trial_days < 7:
         warn.append(f"투입 기간 자료가 {trial_days}일뿐 — 7일 이상 쌓인 뒤 판단")
@@ -354,7 +408,7 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
         "phases": {k: [str(v[0]), str(v[1])] if v else None for k, v in ph.items()},
         "arms": [{k: a[k] for k in ("key", "label", "n", "desc")} for a in arms],
         "metrics": metrics, "messages": messages, "daily": daily, "events": events[:400], "animals": animals,
-        "summary": summary, "warnings": warn, "units": units, "calls": fx.calls,
+        "summary": summary, "warnings": warn, "units": units, "calls": fx.calls, "rum_bands": rum_bands,
         "computed": datetime.now().strftime("%Y-%m-%d %H:%M"), "today": str(today),
     }
 

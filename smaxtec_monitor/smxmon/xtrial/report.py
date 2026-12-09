@@ -107,6 +107,21 @@ def phase_avg_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
 
 
 # ───────────────────────── 엑셀 ─────────────────────────
+def rum_band_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
+    """착유 반추 구간표 — 군·구간별 평균과 판정, 5개 구간에 든 일수(개체 시험은 두수)·비율."""
+    rb = r.get("rum_bands")
+    if not rb or not rb.get("rows"):
+        return [], []
+    one = len(r["arms"]) == 1
+    h = ([] if one else ["군"]) + ["구간", "평균(분)", "판정"] + rb["bands"] + [f"500분 이상 비율", f"기준({rb['basis']})"]
+    rows = []
+    for x in rb["rows"]:
+        cells = [f"{c} ({round(c / x['n'] * 100)}%)" if c else "0" for c in x["counts"]]
+        rows.append(([] if one else [x["arm"]]) + [x["phase"], None if x["mean"] is None else round(x["mean"]), x["band"]]
+                    + cells + [f"{round(x['ok'] / x['n'] * 100)}%", x["n"]])
+    return h, rows
+
+
 def build_xlsx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
     from openpyxl import Workbook
     from openpyxl.chart import LineChart, Reference
@@ -160,7 +175,11 @@ def build_xlsx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
     row = head(ws, row, "3. 구간별 평균 · 최저 · 최고 (일평균 기준)")
     hr, rr = range_rows(r)
     row = table(ws, row, hr, rr, [PH_FILL.get(x[3]) for x in rr])
-    row = head(ws, row, "4. 방법·주의")
+    hb, rb_ = rum_band_rows(r)
+    if rb_:
+        row = head(ws, row, "4. 착유 반추 구간 판정 (400·450·500·550분)")
+        row = table(ws, row, hb, rb_)
+    row = head(ws, row, "5. 방법·주의" if rb_ else "4. 방법·주의")
     for s in CAUTION:
         c = ws.cell(row=row, column=1, value="• " + s)
         c.font, c.alignment = Font(name=F, size=8, color="595959"), Alignment(wrap_text=True, vertical="top")
@@ -357,6 +376,23 @@ def build_pptx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
         lines += ["", ("순효과 " if m.get("net") is not None else "변화 ") + ("-" if eff is None else f"{eff:+.2f}"),
                   f"p = {p_txt(m.get('p'))}", m["verdict"]]
         text(s, int(9.2 * IN), int(1.6 * IN), int(3.8 * IN), int(5.0 * IN), 13, False, "1B2430", lines)
+    # 4-1. 착유 반추 구간
+    hb, rb_ = rum_band_rows(r)
+    if rb_:
+        s = slide("착유 반추 구간 판정", "하루 반추 400 / 450 / 500 / 550분 기준 · " + ("개체별 구간 평균" if r["rum_bands"]["basis"] == "두수" else "일평균 일수"))
+        tb = s.shapes.add_table(len(rb_) + 1, len(hb), Emu(int(0.4 * IN)), Emu(int(1.5 * IN)), W - Emu(int(0.8 * IN)),
+                                Emu(int(0.45 * IN) * (len(rb_) + 1))).table
+        for j, v in enumerate(hb):
+            tb.cell(0, j).text = str(v)
+        for i, rr in enumerate(rb_, 1):
+            for j, v in enumerate(rr):
+                tb.cell(i, j).text = "" if v is None else str(v)
+        for c in tb.iter_cells():
+            for p in c.text_frame.paragraphs:
+                p.font.size, p.font.name = Pt(11), F
+        text(s, int(0.5 * IN), int(1.7 * IN) + int(0.45 * IN) * (len(rb_) + 1), W - int(1.0 * IN), int(1.2 * IN), 12, False, "5D6B7A",
+             ["판정: 400분 미만 위험 · 400~450 부족 · 450~500 보통 · 500~550 양호 · 550 이상 우수",
+              "비율 = 구간 안 " + r["rum_bands"]["basis"] + " 중 해당 반추 구간에 든 비율"])
     # 5. 건강 메시지
     if r["messages"]:
         s = slide("건강 메시지 (100두·일당 발생 두수)", "smaXtec 건강 알림 · 같은 소·같은 날·같은 종류는 1건")
