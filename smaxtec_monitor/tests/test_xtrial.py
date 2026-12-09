@@ -307,3 +307,36 @@ def test_herd_chart(tmp_path):
     tips = [_j.loads(__import__("html").unescape(m)) for m in _re.findall(r"data-tip='([^']+)'", out)]
     assert len(tips) == 5 and tips[0]["lab"] == ["착유우 1군", "건유우"] and len(tips[0]["s"][0]) == 30
     assert any(v and v > 40 for v in tips[2]["s"][0])          # 하루 중 최고 체온
+
+
+def test_phenomenon_signals_and_override(tmp_path, monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace as NS
+    from smxmon import actions
+    g = NS(flags=[], rum_flag=False, lactating=True, rum=430.0)
+    dhi = {"tests": [{"date": "2026-11-20", "scc200": 25.0, "fp_high_early": 30.0, "fp_low": 5.0, "mun": 19.0}]}
+    s = NS(counts_72h={}, counts_d0={}, cluster=None, behaviour=[g], surge=True, transition=NS(flags=["x"]),
+           dhi=dhi, last_ok_at=datetime(2026, 12, 1))
+    sig = actions.signals(s)
+    assert {"RUM_LOW", "SURGE", "TRANSITION", "SCC_HIGH", "FP_HIGH", "MUN_HIGH"} <= sig and "FP_LOW" not in sig
+    ids = actions.farm_guides(s)
+    assert {"rum_low", "surge", "transition", "scc_high", "fp_high", "mun"} <= set(ids)
+    s.last_ok_at = datetime(2027, 3, 1)                       # 검정성적이 오래되면 제외
+    assert "SCC_HIGH" not in actions.signals(s)
+    # 관리자가 올린 뒤 새 기본 가이드는 붙고, 엑셀에서 지운 기본 가이드는 빠짐
+    monkeypatch.setenv("SMX_ACTIONS_OVERRIDE", str(tmp_path / "ov.json"))
+    actions._cache.clear()
+    items = [g for g in actions.default_guides() if g["id"] not in ("surge", "mun")]
+    actions.save_override(items)
+    ids2 = [g["id"] for g in actions.guides()]
+    assert "surge" not in ids2 and "rum_low" in ids2
+    (tmp_path / "ov.json").write_text(__import__("json").dumps(items[:3]), encoding="utf-8")    # 예전 형식(목록)
+    actions._cache.clear()
+    assert len(actions.guides()) == len(actions.default_guides())
+    actions._cache.clear()
+
+
+def test_pick_temp_without_drink_variant():
+    from smxmon.xtrial.fetch import pick
+    assert pick(["temp", "temp_without_drink_cycles_mean", "rum_index"])["temp"] == "temp_without_drink_cycles_mean"
+    assert pick(["temp", "rum_index"])["temp"] == "temp"

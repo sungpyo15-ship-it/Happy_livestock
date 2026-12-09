@@ -29,8 +29,11 @@ class FetchLimit(Exception):
 def pick(available: list[str]) -> dict[str, str]:
     out = {}
     for key, (_, cands, _) in METRICS.items():
-        name = next((c for c in cands if c in available), None) or \
-            next((a for a in available if a.startswith(cands[-1])), None)
+        name = next((c for c in cands if c in available), None)
+        if key == "temp" and name != cands[0]:          # 음수 영향 제외 체온이 다른 이름(…_mean 등)으로 있으면 그것 우선
+            name = next((a for a in available if a.startswith("temp_without_drink")), None) or \
+                next((a for a in available if "without_drink" in a and "temp" in a), None) or name
+        name = name or next((a for a in available if a.startswith(cands[-1])), None)
         if name:
             out[key] = name
     return out
@@ -52,7 +55,7 @@ class Fetcher:
 
     def names(self, kind: str, ref: str) -> dict[str, str]:
         """smaXtec 지표 이름(종류별 1주일 저장)."""
-        key = f"metrics:{kind}"
+        key = f"metrics2:{kind}"
         got = self.xs.meta_get(key, 7 * 86400)
         if got:
             self.used[kind] = got
@@ -67,6 +70,7 @@ class Fetcher:
         names = pick(avail) if avail else {k: v[1][0] for k, v in METRICS.items()}
         if avail:
             self.xs.meta_put(key, names)
+            self.xs.meta_put(f"avail:{kind}", sorted(avail))      # 진단용: smaXtec 가 준 지표 전체
         self.used[kind] = names
         return names
 

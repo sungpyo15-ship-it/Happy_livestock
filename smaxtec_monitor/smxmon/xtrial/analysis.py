@@ -407,8 +407,12 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
     trial_days = pdays("투입")
     if trial_days < 7:
         warn.append(f"투입 기간 자료가 {trial_days}일뿐 — 7일 이상 쌓인 뒤 판단")
-    if any(n.get("temp") == "temp" for n in fx.used.values()):
-        warn.append("smaXtec에서 '음수 영향 제외 체온'을 못 받아 일반 체온 사용 — 물 마신 뒤 하락이 섞여 실제보다 낮게 나올 수 있음")
+    for kd, n in fx.used.items():
+        if n.get("temp") == "temp":
+            av = [a for a in (fx.xs.meta_get(f"avail:{kd}") or []) if "temp" in a]
+            warn.append(f"smaXtec {'우군' if kd == 'groups' else '개체'} 자료에 '음수 영향 제외 체온'이 없어 일반 체온 사용 — "
+                        f"물 마신 뒤 하락이 섞여 카우톡보다 낮게 나올 수 있음 (하루 중 최고 값을 함께 보세요)"
+                        + (f" · smaXtec 체온 지표: {', '.join(av)}" if av else ""))
     if fx.errors:
         warn.append(f"smaXtec 조회 일부 실패 {len(fx.errors)}건(다시 계산하면 재시도)")
     return {

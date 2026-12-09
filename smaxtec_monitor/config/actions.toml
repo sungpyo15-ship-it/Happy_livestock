@@ -336,3 +336,190 @@ vet = [
   "발정 주기 불규칙·반복, 분만 후 60일 넘게 발정 없음 → 번식 검진",
 ]
 ref = []
+
+# ───────── 목장 현상 신호(그룹행동·알림 흐름·전환기·검정성적) ─────────
+[[guide]]
+id = "rum_low"
+title = "착유 우군 반추 부족(하루 450분 미만)"
+when = ["RUM_LOW"]
+check = [
+  "구간 판단: 착유우 하루 반추 400분 미만 위험 · 400~450 부족 · 450~500 보통 · 500~550 양호 · 550 이상 우수 [관행]. 고능력 착유우는 대략 하루 450~550분 반추 [문헌: Beauchemin 2018]",
+  "일시적인지 지속인지: 7일 평균도 450분 미만이면 사료 구조 문제, 하루만 떨어졌으면 더위·급여 지연·이동 등 일시 요인",
+  "물리적 유효섬유(peNDF): TMR 입자(펜스테이트 체) 상단·2단 비율이 낮거나, 조사료를 너무 잘게 썰었는지 [문헌: Heinrichs 2013, Zebeli 2012]",
+  "조사료 품질·비율 변경(NDF 소화율 높은 조사료로 바꾸면 반추가 줄 수 있음), 농후사료·전분 비율 증가 여부",
+  "골라 먹기 — 급여 직후와 잔량의 입자 비교, 잔량 비율",
+  "누운 시간도 같이 짧은지(과밀·깔짚 불편 → 누워 반추 감소), 사조 폭·두당 사조 공간",
+  "더위(THI) — 고온기엔 섭취·반추가 함께 줄어듦",
+]
+act = [
+  "입자가 짧으면 조사료 절단 길이 늘리기·건초 소량 추가 등 peNDF 보강은 영양 담당과 협의",
+  "TMR 수분·혼합 시간 점검(과혼합은 입자를 짧게 만듦), 골라 먹으면 수분 조정",
+  "급여 횟수·사료 밀어주기 늘려 사조가 비는 시간 없애기, 과밀이면 두수 조정",
+  "배합 변경 뒤 2주간 우군 반추 추세를 앱 그래프(목장 상세 → 우군별 그래프)로 확인",
+]
+vet = [
+  "반추 감소가 체온 상승·설사·사료 거부와 함께 여러 마리로 퍼질 때",
+]
+ref = [
+  "Beauchemin KA. 2018. Invited review: Current perspectives on eating and rumination activity in dairy cows. J Dairy Sci 101:4762",
+  "Zebeli Q et al. 2012. Invited review: Role of physically effective fiber and estimation of dietary fiber adequacy in high-producing dairy cattle. J Dairy Sci 95:1041",
+  "Heinrichs J. 2013. The Penn State Particle Separator. Penn State Extension DSE 2013-186",
+]
+
+[[guide]]
+id = "sara"
+title = "반추위 산증(SARA)·유지방 저하 의심"
+when = ["PH_LOW", "FP_LOW"]
+check = [
+  "검정성적 유지방/유단백 1.0 미만(유지방이 유단백보다 낮음) 소 비율 — 우군의 10~15% 이상이면 산증·유지방 저하 의심 [관행]",
+  "분변: 묽고 거품·곡물 알갱이·점액, 소마다 분변 상태 차이가 큼",
+  "반추 시간·사료 섭취가 들쭉날쭉, 원인 모를 발굽 문제(제엽염) 증가",
+  "농후사료·전분 비율, 곡류 가공(분쇄도·플레이크) 변경, 농후사료 별도 급여 시 1회 급여량",
+  "유효섬유(peNDF) 부족, 골라 먹기, 급여 간격이 길어 한 번에 많이 먹는지",
+  "불포화지방(식물성 유지·주정박 등) 증가는 유지방 저하를 부를 수 있음 [문헌: Bauman 2003]",
+]
+act = [
+  "농후사료 증량은 천천히, 하루 여러 번 나눠 급여, 사조가 비지 않게 관리",
+  "TMR 입자·혼합 점검, 골라 먹기 줄이기",
+  "완충제·효모·전분 조정 등 배합 대응은 영양 담당과 협의해 2~3주 뒤 검정성적·반추로 확인",
+]
+vet = [
+  "설사·식욕 부진이 여러 마리, 급성 곡류 과식 의심(복부 팽만·기립 곤란)",
+]
+ref = [
+  "Plaizier JC et al. 2008. Subacute ruminal acidosis in dairy cows: the physiological causes, incidence and consequences. Vet J 176:21",
+  "Bauman DE, Griinari JM. 2003. Nutritional regulation of milk fat synthesis. Annu Rev Nutr 23:203",
+  "Zebeli Q et al. 2012. J Dairy Sci 95:1041",
+]
+
+[[guide]]
+id = "fp_high"
+title = "분만 초기 에너지 부족 의심(유지방/유단백 1.5 초과)"
+when = ["FP_HIGH"]
+check = [
+  "분만 60일 내 소 중 유지방/유단백 1.5 초과 비율 — 높으면 체지방을 많이 쓰는 상태, 케토시스 위험 증가 [문헌: Heuer 1999]",
+  "같은 소들의 smaXtec 케토시스·반추감소 알림, 분만 후 반추 회복 속도",
+  "분만 시 BCS(3.75 이상 과비), 분만 전후 BCS 감소 폭",
+  "신선우 사료 섭취: 과밀, 사조 공간, 신선우 전용 그룹 유무",
+  "건유 후기 사양 — 건유기 에너지 과다·섭취 저하",
+]
+act = [
+  "분만 초기 소 BHB 간이검사로 확인(1.2 mmol/L 이상 준임상) [문헌: McArt 2012]",
+  "신선우 섭취 확보(신선한 사료·물, 과밀 해소), 건유 사양 점검",
+  "에너지 보충·배합 조정은 영양 담당·수의사와 협의",
+]
+vet = [
+  "케톤 3.0 이상, 사료를 거의 안 먹거나 신경 증상",
+]
+ref = [
+  "Heuer C, Schukken YH, Dobbelaar P. 1999. Postpartum body condition score and results from the first test day milk as predictors of disease, fertility, yield, and culling in commercial dairy herds. J Dairy Sci 82:295",
+  "McArt JAA et al. 2012. J Dairy Sci 95:5056",
+]
+
+[[guide]]
+id = "scc_high"
+title = "체세포 높음(준임상 유방염)"
+when = ["SCC_HIGH"]
+check = [
+  "검정 체세포 20만/ml 이상 소 비율 — 준임상 유방염 기준으로 흔히 씀 [문헌: Schukken 2003]. 국내 원유 체세포 1등급은 20만 미만 [관행]",
+  "새로 높아진 소(지난 검정 20만 미만 → 이번 이상) vs 계속 높은 소 구분 — 새 감염이 많으면 착유·환경, 계속 높은 소가 많으면 만성 감염 소 관리",
+  "분만 초기 소가 많으면 건유기 감염·건유 관리 점검",
+  "착유 절차(전착유·전침지·건조·후침지), 착유기 점검 시기, 깔짚 수분·청결",
+  "smaXtec 유방염 알림 소와 체세포 높은 소가 겹치는지",
+]
+act = [
+  "체세포 높은 소는 CMT로 분방 확인, 착유 순서 뒤로",
+  "만성 고체세포 소는 치료·건유 시 처치·도태 여부를 수의사와 협의",
+  "깔짚 건조·교체 주기, 착유 위생 재교육",
+]
+vet = [
+  "임상 유방염(유즙 이상·유방 붓기) 또는 전신 증상 동반 시",
+]
+ref = [
+  "Schukken YH et al. 2003. Monitoring udder health and milk quality using somatic cell counts. Vet Res 34:579",
+  "National Mastitis Council (NMC). Laboratory and Field Handbook on Bovine Mastitis",
+]
+
+[[guide]]
+id = "mun"
+title = "MUN 이상(단백·에너지 균형)"
+when = ["MUN_HIGH", "MUN_LOW"]
+check = [
+  "평균 MUN 대략 10~14 mg/dl 를 흔히 목표로 봄 [관행] — 검정기관·지역마다 기준 차이 있음",
+  "높을 때: 조단백·분해성 단백 과다, 또는 에너지(발효 탄수화물) 부족으로 단백을 못 씀 [문헌: Jonker 1998]",
+  "높을 때 번식: 혈중·우유 요소 높으면 수태율 저하와 연관 [문헌: Butler 1996]",
+  "낮을 때: 단백 부족 → 유량·유단백 저하 가능",
+  "최근 조사료(목초·두과) 변경, 단백 원료 변경, 급여량 변화",
+]
+act = [
+  "배합 단백·에너지 균형 재계산은 영양 담당과 협의, 다음 검정에서 다시 확인",
+  "그룹별(신선우·고능력·후기) 차이가 크면 그룹 배합 점검",
+]
+vet = []
+ref = [
+  "Jonker JS, Kohn RA, Erdman RA. 1998. Using milk urea nitrogen to predict nitrogen excretion and utilization efficiency in lactating dairy cows. J Dairy Sci 81:2681",
+  "Butler WR, Calaman JJ, Beam SW. 1996. Plasma and milk urea nitrogen in relation to pregnancy rate in lactating dairy cattle. J Anim Sci 74:858",
+]
+
+[[guide]]
+id = "surge"
+title = "건강 알림 급증"
+when = ["SURGE"]
+check = [
+  "어떤 알림이 늘었는지(목장 상세 3. 7일 추세) — 체온·반추·음수 중 무엇이 주도하는지",
+  "같은 그룹·같은 날에 몰렸는지 → 사료(새 원료·사일리지 개봉·배합 변경), 물(음수조·수도 고장), 더위, 이동·합사",
+  "분만이 몰린 시기인지(신선우 알림 증가는 자연스러울 수 있음)",
+  "센서·데이터 문제 여부(앱 '데이터 지연' 표시, 볼루스 새로 투여한 소)",
+]
+act = [
+  "원인 후보(사료·물·환경)를 1~2개로 좁혀 바로 점검, 바꾼 것이 있으면 되돌리기",
+  "알림 소는 체온·사료 섭취·분변 확인 후 '조치·결과 기록'에 남기기",
+  "다음 2~3일 추세를 그래프로 확인",
+]
+vet = [
+  "발열·설사·기침이 여러 마리로 퍼질 때, 폐사 발생 시",
+]
+ref = []
+
+[[guide]]
+id = "cluster"
+title = "집단 신호(여러 마리 동시)"
+when = ["CLUSTER"]
+check = [
+  "집단신호 칸의 기간·두수·알림 종류 확인 — 같은 그룹·같은 시간대인지",
+  "급여: 같은 시기 사료 원료·배합·사일리지 개봉면 변화, 곰팡이·2차 발효",
+  "물: 음수조 고장·수질·물 온도, 정전·급수 중단",
+  "환경: 더위(THI), 환기, 이동·합사, 백신 접종 일정",
+  "전염성 질병 가능성(발열+기침·설사·유산 동반)",
+]
+act = [
+  "공통 원인(사료·물·환경)부터 점검, 의심 원료는 사용 중지·샘플 보관",
+  "전염성이 의심되면 격리·출입 통제·소독",
+]
+vet = [
+  "발열·설사·호흡기 증상이 퍼지거나 법정 가축전염병 의심 → 수의사 연락·신고(1588-9060)",
+]
+ref = []
+
+[[guide]]
+id = "transition"
+title = "전환기(분만 전후) 성적 미흡"
+when = ["TRANSITION"]
+check = [
+  "목장 상세 전환기 칸 — 무사통과율·케토시스·체온상승 등 어떤 항목이 기준보다 나쁜지, 초산·경산 차이",
+  "건유 후기(분만 3주 전~) 사료 섭취, 과밀, 그룹 이동 횟수",
+  "분만 시 BCS(3.25~3.5 목표 [관행]), 과비 소 비율",
+  "유열 예방 대책(분만 전 음이온 사료·칼슘 관리) 운영 여부",
+  "신선우 그룹 관리: 사조 공간, 분만 후 체온·반추 모니터링 체계",
+]
+act = [
+  "건유기 사양(에너지·섬유·광물질)과 분만 전후 그룹 운영은 영양 담당·수의사와 점검",
+  "분만 후 10일간 smaXtec 체온·반추를 매일 확인하는 담당자 정하기",
+  "개선 조치 후 3개월 단위로 전환기 무사통과율 추세 확인",
+]
+vet = [
+  "산후 질병(자궁염·후산정체·유열·제4위 전위)이 반복될 때 목장 단위 예방 계획 수립",
+]
+ref = [
+  "Drackley JK. 1999. Biology of dairy cows during the transition period: the final frontier? J Dairy Sci 82:2259",
+]

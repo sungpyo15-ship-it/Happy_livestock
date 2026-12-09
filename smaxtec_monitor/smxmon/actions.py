@@ -14,7 +14,20 @@ from typing import Any
 from .config import load_toml
 
 INCOMPLETE = "데이터 불완전(판정 제외)"
-SPECIAL = {"LYING": "누운 시간 감소·부족(그룹행동)", "SYNC": "함께 눕기 감소(그룹행동)", "GROUP_RUM": "그룹 반추 감소(그룹행동)"}
+SPECIAL = {
+    "LYING": "누운 시간 감소·부족(그룹행동)", "SYNC": "함께 눕기 감소(그룹행동)", "GROUP_RUM": "그룹 반추 감소(그룹행동)",
+    "RUM_LOW": "착유 우군 하루 반추 450분 미만(그룹행동)",
+    "SURGE": "건강 알림 급증(전일·7일 평균 대비)",
+    "CLUSTER": "집단 신호 — 같은 시기 여러 마리 동시 알림",
+    "TRANSITION": "전환기(분만 전후) 성적이 담당 목장 기준보다 나쁨",
+    "SCC_HIGH": "검정 체세포 20만/ml 이상 소 20% 이상",
+    "FP_HIGH": "검정 분만 60일 내 유지방/유단백 1.5 초과 소 25% 이상(에너지 부족·케토시스 위험)",
+    "FP_LOW": "검정 유지방/유단백 1.0 미만 소 15% 이상(반추위 산증·유지방 저하 위험)",
+    "MUN_HIGH": "검정 평균 MUN 18mg/dl 초과(단백 과잉·에너지 부족)",
+    "MUN_LOW": "검정 평균 MUN 10mg/dl 미만(단백 부족 가능)",
+}
+# 현상 신호 기준 [관행] — 목장 상황에 맞게 조정 가능
+TH = {"rum_low": 450, "scc200": 20, "fp_high_early": 25, "fp_low": 15, "mun_high": 18, "mun_low": 10, "dhi_days": 75}
 FIELDS = ("check", "act", "vet", "ref")
 _cache: dict[str, Any] = {}
 
@@ -44,8 +57,13 @@ def guides() -> tuple[dict[str, Any], ...]:
         data = None
         if key != "default":
             try:
-                data = [_clean(g) for g in json.loads(p.read_text(encoding="utf-8"))]
-            except (ValueError, KeyError, OSError):
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                items, removed = (raw, None) if isinstance(raw, list) else (raw["items"], set(raw.get("removed") or []))
+                data = [_clean(g) for g in items]
+                have = {g["id"] for g in data}
+                # 관리자가 올린 뒤 새로 생긴 기본 가이드는 뒤에 붙임(올릴 때 지운 것은 빼고)
+                data += [g for g in default_guides() if g["id"] not in have and (removed is None or g["id"] not in removed)]
+            except (ValueError, KeyError, OSError, TypeError):
                 data = None
         _cache.update(key=key, data=tuple(data or default_guides()))
     return _cache["data"]
@@ -72,7 +90,46 @@ def signals(s: Any) -> set[str]:
             sig.add("SYNC")
         if g.rum_flag:
             sig.add("GROUP_RUM")
+        if getattr(g, "lactating", False) and g.rum is not None and 0 < g.rum < TH["rum_low"]:
+            sig.add("RUM_LOW")
+    if getattr(s, "surge", False):
+        sig.add("SURGE")
+    if cl is not None:
+        sig.add("CLUSTER")
+    tr = getattr(s, "transition", None)
+    if tr is not None and getattr(tr, "flags", None):
+        sig.add("TRANSITION")
+    sig |= dhi_signals(getattr(s, "dhi", None), getattr(s, "last_ok_at", None))
     return sig
+
+
+def dhi_signals(dhi: Any, as_of: Any = None) -> set[str]:
+    """최근 검정성적(75일 이내) → 현상 신호."""
+    from datetime import datetime, timedelta
+    tests = (dhi or {}).get("tests") or []
+    if not tests:
+        return set()
+    t = max(tests, key=lambda x: str(x.get("date") or ""))
+    try:
+        td = datetime.strptime(str(t.get("date"))[:10], "%Y-%m-%d")
+        if td < (as_of or datetime.now()) - timedelta(days=TH["dhi_days"]):
+            return set()
+    except ValueError:
+        return set()
+    out = set()
+    ge = lambda k, v: t.get(k) is not None and t[k] >= v  # noqa: E731
+    if ge("scc200", TH["scc200"]):
+        out.add("SCC_HIGH")
+    if ge("fp_high_early", TH["fp_high_early"]):
+        out.add("FP_HIGH")
+    if ge("fp_low", TH["fp_low"]):
+        out.add("FP_LOW")
+    if t.get("mun") is not None:
+        if t["mun"] > TH["mun_high"]:
+            out.add("MUN_HIGH")
+        elif t["mun"] < TH["mun_low"]:
+            out.add("MUN_LOW")
+    return out
 
 
 def farm_guides(s: Any) -> list[str]:
@@ -120,7 +177,7 @@ def export_xlsx(path: Path, codes: dict[str, str]) -> Path:
     lines = ["조치 가이드 편집 방법",
              "1. '조치가이드' 시트의 칸을 고칩니다. 한 칸 안에서 Alt+Enter(맥: Option+Enter)로 줄을 바꾸면 항목이 나뉩니다.",
              "2. 새 가이드를 추가하려면 아래에 줄을 추가하고 id 를 영문으로 새로 정합니다(예: calf_diarrhea). 줄을 지우면 그 가이드가 빠집니다.",
-             "3. '보여줄 신호'에는 아래 코드만 씁니다. 해당 신호가 목장에 있을 때 그 가이드가 앱에 나옵니다.",
+             "3. '보여줄 신호'에는 아래 코드만 씁니다. 해당 신호가 목장에 있을 때 그 가이드가 앱에 나옵니다. 알림 코드 = 72시간 내 1두 이상, 현상 코드(RUM_LOW·SCC_HIGH 등) = 아래 기준을 넘을 때.",
              "4. 수치는 [문헌](논문·공식 지침) / [관행](현장 경험 기준)으로 구분해 적으면 팀원이 무게를 판단하기 쉽습니다.",
              "5. 약품명·용량은 넣지 않습니다(진료·처방은 수의사 업무).",
              "6. 저장 후 앱 계정 화면(관리자) → '조치 가이드 편집' → 올리기. 팀원 전체 화면에 다음 갱신부터 반영됩니다.", "",
@@ -196,7 +253,8 @@ def save_override(items: list[dict[str, Any]]) -> Path:
     if p is None:
         raise RuntimeError("서버 데이터 폴더(SMX_CLOUD_DATA)가 없습니다")
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    removed = sorted({g["id"] for g in default_guides()} - {g["id"] for g in items})   # 엑셀에서 지운 기본 가이드
+    tmp.write_text(json.dumps({"items": items, "removed": removed}, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(p)
     _cache.clear()
     return p
