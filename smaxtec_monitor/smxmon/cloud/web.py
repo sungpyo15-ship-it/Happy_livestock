@@ -32,44 +32,59 @@ COOKIE = "smx_session"
 STATUS_TXT = {"pending": "준비 중", "running": "수집 중", "ok": "정상", "failed": "오류", "login_failed": "다시 로그인 필요"}
 
 CSS = """
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--sub:#5d6b7a;--line:#e3e8ee;--navy:#1f4e78;--bad:#c62828;--ok:#2e7d32}
-@media (prefers-color-scheme:dark){:root{--bg:#10151b;--card:#18212b;--ink:#e6edf3;--sub:#93a1b0;--line:#2a3542;--navy:#7fb2e5;--bad:#ef6b6b;--ok:#7cc38a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,
-"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
-header{background:#1f4e78;color:#fff;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top))}
-header b{font-size:17px}header a{color:#fff;float:right;font-size:14px;opacity:.9}
-main{max-width:560px;margin:0 auto;padding:16px 16px 40px;display:grid;gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px}
-h1{font-size:20px;margin:0}h2{font-size:16px;margin:0;color:var(--navy)}p{margin:0}
-label{font-size:14px;color:var(--sub);display:grid;gap:4px}
-input[type=text],input[type=password],input[type=email],input[type=date],select{width:100%;padding:11px 12px;font-size:16px;border:1px solid var(--line);
+:root{--bg:#eef1f5;--card:#fff;--ink:#111827;--sub:#4b5563;--line:#d9dee6;--navy:#173f66;--accent:#2563eb;--bad:#c62828;--ok:#2e7d32;
+--th:#f3f5f9;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e131a;--card:#17202b;--ink:#eef2f6;--sub:#b3bfcc;--line:#2c3846;--navy:#8ec0f0;
+--accent:#7fb2e5;--bad:#ef6b6b;--ok:#7cc38a;--th:#1c2632;--shadow:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,
+"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+header{background:#173f66;color:#fff;padding:14px 20px;padding-top:max(14px,env(safe-area-inset-top));box-shadow:0 2px 6px rgba(0,0,0,.12)}
+header .hw{max-width:1280px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header b{font-size:19px;font-weight:800}header a{color:#fff;font-size:15px;font-weight:600;opacity:.95}
+main{max-width:600px;margin:0 auto;padding:18px 16px 48px;display:grid;gap:16px}
+main.wide{max-width:1280px;padding:20px 20px 48px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:var(--shadow);min-width:0}
+h1{font-size:22px;font-weight:800;margin:0}h2{font-size:18px;font-weight:800;margin:0;color:var(--navy);padding-left:10px;border-left:4px solid var(--accent);line-height:1.3}
+p{margin:0}b{font-weight:700}
+label{font-size:15px;color:var(--sub);display:grid;gap:5px;font-weight:600}
+input[type=text],input[type=password],input[type=email],input[type=date],select{width:100%;padding:12px 13px;font-size:16px;border:1px solid var(--line);
 border-radius:10px;background:var(--card);color:var(--ink)}
-button,.btn{display:inline-block;text-align:center;border:0;border-radius:10px;padding:11px 14px;font-size:15px;
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:0}
+button,.btn{display:inline-block;text-align:center;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:700;
 background:var(--navy);color:#fff;text-decoration:none;cursor:pointer}
-@media (prefers-color-scheme:dark){button,.btn{color:#10151b}}
-.ghost{background:transparent;color:var(--navy);border:1px solid var(--line)}
+button:hover,.btn:hover{filter:brightness(1.08)}
+@media (prefers-color-scheme:dark){button,.btn{color:#0e131a}}
+.ghost{background:transparent;color:var(--navy);border:1.5px solid var(--line)}
 .danger{background:var(--bad)}
-.msg{padding:10px 12px;border-radius:10px;background:#fdecea;color:#8a1c1c;font-size:14px}
-.okmsg{padding:10px 12px;border-radius:10px;background:#e8f5e9;color:#1b5e20;font-size:14px}
-.sub{color:var(--sub);font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+.msg{padding:12px 14px;border-radius:10px;background:#fdecea;color:#8a1c1c;font-size:15px;font-weight:600}
+.okmsg{padding:12px 14px;border-radius:10px;background:#e8f5e9;color:#1b5e20;font-size:15px;font-weight:600}
+.sub{color:var(--sub);font-size:14.5px}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--th);font-size:13.5px;font-weight:700}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}
-.st-ok{color:var(--ok);font-weight:700}.st-failed,.st-login_failed{color:var(--bad);font-weight:700}
+.st-ok{color:var(--ok);font-weight:800}.st-failed,.st-login_failed{color:var(--bad);font-weight:800}
 .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.tabs{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0;margin:-6px 0}
-.tab{flex:0 0 auto;background:var(--card);color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px}
+.tabs{display:flex;gap:8px;overflow-x:auto;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:-6px 0}
+.tab{flex:0 0 auto;background:var(--card);color:var(--navy);border:1.5px solid var(--line);border-radius:999px;padding:10px 20px;font-size:16px}
 .tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-@media (prefers-color-scheme:dark){.tab.on{color:#10151b}}
-.pane{display:grid;gap:14px}.js .pane{display:none}.js .pane.on{display:grid}
-.fl>div{padding:12px 0;border-top:1px solid var(--line)}.fl>div:first-child{border-top:0;padding-top:2px}
-.fr{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.fi{display:grid;gap:8px}.fi .row>*{flex:0 0 auto}
+@media (prefers-color-scheme:dark){.tab.on{color:#0e131a}}
+.pane{display:grid;gap:16px;align-items:start}.js .pane{display:none}.js .pane.on{display:grid}
+.cols{display:grid;gap:16px;align-items:start}
+@media (min-width:980px){main.wide .pane,.cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+.top2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:stretch}}
+.top2{display:grid;gap:16px}
+.fl>div{padding:14px 0;border-top:1px solid var(--line)}.fl>div:first-child{border-top:0;padding-top:2px}
+.fr{display:flex;justify-content:space-between;align-items:center;gap:12px}.fr b{font-size:16px}
+.fi{display:grid;gap:9px}.fi b{font-size:16px}.fi .row>*{flex:0 0 auto}
 .up{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.up input[type=file]{flex:1 1 180px;min-width:0;font-size:14px}
 .up select,.up input[type=date]{flex:1 1 140px;width:auto}
-.sm{padding:8px 12px;font-size:14px;white-space:nowrap}
-details.fold{display:block}details.fold>summary{font-weight:700;color:var(--navy);cursor:pointer;font-size:16px;list-style:none}
+.sm{padding:9px 14px;font-size:14.5px;white-space:nowrap}
+details.fold{display:block}details.fold>summary{font-weight:800;color:var(--navy);cursor:pointer;font-size:18px;list-style:none}
 details.fold>summary::-webkit-details-marker{display:none}details.fold>summary::after{content:"▸";float:right;color:var(--sub)}
-details.fold[open]>summary::after{content:"▾"}details.fold>*+*{margin-top:10px}
+details.fold[open]>summary::after{content:"▾"}details.fold>*+*{margin-top:12px}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kv>div{background:var(--th);border-radius:10px;padding:10px 12px}.kv span{display:block;font-size:13px;color:var(--sub);font-weight:600}
+.kv b{font-size:18px}
 """
 
 TABS_JS = """<script>(function(){
@@ -108,14 +123,15 @@ async function smxSub(url, hdr){
 </script>"""
 
 
-def _page(title: str, body: str, *, nav: bool = True, refresh: int | None = None) -> str:
+def _page(title: str, body: str, *, nav: bool = True, refresh: int | None = None, wide: bool = False) -> str:
     meta = f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-            f'<meta name="theme-color" content="#1f4e78"><meta name="apple-mobile-web-app-capable" content="yes">'
+            f'<meta name="theme-color" content="#173f66"><meta name="apple-mobile-web-app-capable" content="yes">'
             f'<meta name="apple-mobile-web-app-title" content="목장모니터"><link rel="manifest" href="/manifest.webmanifest">'
             f'<link rel="apple-touch-icon" href="/icon-180.png">{meta}<title>{html.escape(title)}</title><style>{CSS}</style></head>'
-            f'<body><header><b>smaXtec 목장 모니터</b>{"<a href=/>앱으로</a>" if nav else ""}</header><main>{body}</main></body></html>')
+            f'<body><header><div class="hw"><b>smaXtec 목장 모니터</b>{"<a href=/>‹ 앱으로</a>" if nav else ""}</div></header>'
+            f'<main{" class=wide" if wide else ""}>{body}</main></body></html>')
 
 
 def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True, runner: Runner | None = None,
@@ -293,12 +309,13 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         tabs = [("files", "파일 관리"), ("push", "알림"), ("me", "계정")] + ([("admin", "관리자")] if admin else [])
         body = f"""
         {f'<div class="msg">{html.escape(msg)}</div>' if msg else ''}{f'<div class="okmsg">{html.escape(ok)}</div>' if ok else ''}
-        <div class="card"><div class="hd"><h1>계정</h1><a class="sub" href="/guide">사용 설명서</a></div>
-          <p><b>{html.escape(user.username)}</b> · 담당 목장 {user.farms or '-'}곳</p>
-          <p class="sub">상태: <span class="st-{user.status}">{st}</span>{' — ' + html.escape(user.message) if user.message else ''}<br>
-          마지막 정상 수집: {user.last_ok or '없음'} · 자동 갱신: {schedule_text()}</p>
+        <div class="top2"><div class="card"><div class="hd"><h1>{html.escape(user.username)}</h1><a class="sub" href="/guide">사용 설명서</a></div>
+          <div class="kv"><div><span>상태</span><b class="st-{user.status}">{st}</b></div>
+            <div><span>담당 목장</span><b>{user.farms or '-'}곳</b></div><div><span>마지막 정상 수집</span><b>{(user.last_ok or '없음')[5:16] or '없음'}</b></div></div>
+          {f'<p class="sub">{html.escape(user.message)}</p>' if user.message else ''}</div>
+          <div class="card"><h2>데이터 갱신</h2><p class="sub">자동 갱신: {schedule_text()}</p>
           <form method="post" action="/refresh"><input type="hidden" name="csrf" value="{csrf}">
-            <button type="submit" style="width:100%">지금 새로고침</button></form></div>
+            <button type="submit" style="width:100%">지금 새로고침</button></form></div></div>
         <nav class="tabs" role="tablist">{''.join(f'<button type="button" class="tab" data-t="{k}">{v}</button>' for k, v in tabs)}</nav>
         <section class="pane" id="p-files">{files_hub(user, csrf, admin)}</section>
         <section class="pane" id="p-push"><div class="card"><h2>알림 받기 (이 기기)</h2>
@@ -319,7 +336,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             <button class="danger" type="submit">연결 해제</button></form></div></section>
         {f'<section class="pane" id="p-admin">{admin_html(user, csrf)}</section>' if admin else ''}
         {TABS_JS}"""
-        return _page("계정", body)
+        return _page("계정", body, wide=True)
 
     def fold(h: str, open_: bool = False) -> str:
         """카드 → 접었다 펴는 칸(제목만 보이게)."""
@@ -1037,7 +1054,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
           최근 5일 체온·활동·반추(smaXtec)가 나옵니다. 알림은 07:00·13:00·19:00에 새 발정만 옵니다.
           수정 적기는 smaXtec 앱 표시를 우선하세요. '확인함'은 내 화면에서만 흐리게 표시됩니다.</p>{back}
           {'<p><button type="button" class="ghost" onclick="document.querySelectorAll(\'details.hf\').forEach(d=>d.open=!d.open)">모두 펼치기/접기</button></p>' if by else ''}</div>
-          {''.join(cards) or '<div class="card sub">최근 48시간 발정 없음</div>'}
+          <div class="cols">{''.join(cards) or '<div class="card sub">최근 48시간 발정 없음</div>'}</div>
           <script>{CHART_JS}
           function hack(b,k){{const on=+b.dataset.on;fetch('{ack_url}',{{method:'POST',credentials:'same-origin',headers:{hdr_js},body:JSON.stringify({{key:k,on:on}})}})
             .then(r=>{{if(!r.ok)return;const tr=b.closest('tr');tr.style.opacity=on?'.5':'';b.dataset.on=on?0:1;b.textContent=on?'확인 취소':'확인함';}});}}
@@ -1054,7 +1071,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         body = heat_html(hs, store.heat_acks("u:" + user.uid), "/heat/ack",
                          "{'Content-Type':'application/json','X-CSRF':" + json.dumps(csrf).replace('"', "'") + "}",
                          f"발정 모아보기 — {len(hs)}두", '<p><a href="/">‹ 앱으로</a></p>', "/api/chart?")
-        return Response(_page("발정", body), mimetype="text/html")
+        return Response(_page("발정", body, wide=True), mimetype="text/html")
 
     @app.post("/heat/ack")
     def heat_ack():
@@ -1125,7 +1142,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
                          f'<p><a href="/c/{token}">‹ 업무요청</a> · <span id="pushst" class="sub"></span> '
                          f'<button type="button" onclick="smxSub(\'/c/{token}/subscribe\')">이 휴대폰에서 알림 받기</button></p>' + PUSH_JS,
                          f"/c/{token}/chart?")
-        page = _page("발정", body, nav=False).replace('href="/manifest.webmanifest"', f'href="/c/{token}/manifest.webmanifest"')
+        page = _page("발정", body, nav=False, wide=True).replace('href="/manifest.webmanifest"', f'href="/c/{token}/manifest.webmanifest"')
         return Response(page, mimetype="text/html")
 
     @app.post("/c/<token>/heat/ack")

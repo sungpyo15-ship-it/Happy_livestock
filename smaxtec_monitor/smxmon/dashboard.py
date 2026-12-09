@@ -60,7 +60,7 @@ TEMPLATE = r"""<!doctype html>
 <html lang="ko"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f4e78">
+<meta name="theme-color" content="#173f66">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -69,86 +69,102 @@ TEMPLATE = r"""<!doctype html>
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>smaXtec 목장 모니터</title>
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--sub:#5d6b7a;--line:#e3e8ee;--navy:#1f4e78;--head:#1f4e78;
---urgent:#c62828;--high:#d9631e;--watch:#2f75b5;--ok:#4f8a2f;--chip:#eef2f7;--warn-bg:#fff4e5;--sel:#e8f0fa;
---heat:248,105,107}
-@media (prefers-color-scheme:dark){:root{--bg:#10151b;--card:#18212b;--ink:#e6edf3;--sub:#93a1b0;--line:#2a3542;
---navy:#7fb2e5;--head:#13283d;--chip:#223040;--warn-bg:#3a2a12;--sel:#1d2e42;--heat:235,87,87}}
+:root{--bg:#eef1f5;--card:#fff;--ink:#111827;--sub:#4b5563;--mute:#6b7280;--line:#d9dee6;--navy:#173f66;--head:#173f66;
+--accent:#2563eb;--urgent:#c62828;--high:#d9631e;--watch:#2f6fb0;--ok:#3f7d25;--chip:#e9eef5;--warn-bg:#fff3e0;--sel:#e3edf9;
+--th:#f3f5f9;--heat:248,105,107;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e131a;--card:#17202b;--ink:#eef2f6;--sub:#b3bfcc;--mute:#94a3b3;--line:#2c3846;
+--navy:#8ec0f0;--head:#10243a;--accent:#7fb2e5;--chip:#223040;--warn-bg:#3a2a12;--sel:#1d2e42;--th:#1c2632;--heat:235,87,87;--shadow:none}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);
-font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-word-break:keep-all;overflow-wrap:anywhere}
-header{position:sticky;top:0;z-index:5;background:var(--head);color:#fff;padding:10px 16px 0;
-padding-top:max(10px,env(safe-area-inset-top))}
-header .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;max-width:1280px;margin:0 auto}
-header h1{white-space:nowrap}
-header h1{font-size:17px;margin:0}header .asof{font-size:12px;opacity:.85}
-.tabs{display:flex;gap:4px;overflow-x:auto;margin:8px auto 0;max-width:1280px;scrollbar-width:none}
+font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;
+word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:5;background:var(--head);color:#fff;padding:12px 20px 0;
+padding-top:max(12px,env(safe-area-inset-top));box-shadow:0 2px 6px rgba(0,0,0,.12)}
+header .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;max-width:1680px;margin:0 auto}
+header h1{white-space:nowrap;font-size:19px;font-weight:800;margin:0;letter-spacing:-.2px}
+header .asof{font-size:13px;opacity:.92}header .asof a{color:#fff}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin:10px auto 0;max-width:1680px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:none;border:0;border-radius:8px 8px 0 0;padding:8px 14px;background:transparent;color:#fff;
-opacity:.75;font-size:14px;cursor:pointer}.tabs button.on{background:var(--bg);color:var(--ink);opacity:1;font-weight:700}
-main{padding:12px 16px 40px;max-width:1280px;margin:0 auto}
-.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{flex:none;border:0;border-radius:10px 10px 0 0;padding:10px 16px;background:transparent;color:#fff;
+opacity:.8;font-size:15px;font-weight:600;cursor:pointer}.tabs button:hover{opacity:1}
+.tabs button.on{background:var(--bg);color:var(--navy);opacity:1;font-weight:800}
+main{padding:16px 20px 48px;max-width:1680px;margin:0 auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .filters button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;
-padding:5px 11px;font-size:13px;cursor:pointer}.filters button.on{background:var(--ink);color:var(--bg)}
-input[type=search]{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
-background:var(--card);color:var(--ink);font-size:15px;margin-bottom:10px}
-.split{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}
-.split aside{position:sticky;top:96px;max-height:calc(100vh - 110px);overflow:auto;padding-right:4px}
+padding:6px 13px;font-size:14px;font-weight:600;cursor:pointer}.filters button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+input[type=search]{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;
+background:var(--card);color:var(--ink);font-size:16px;margin-bottom:12px}
+.split{display:grid;grid-template-columns:360px minmax(0,1fr);gap:22px;align-items:start}
+.split aside{position:sticky;top:112px;max-height:calc(100vh - 124px);overflow:auto;padding-right:4px}
 @media (max-width:900px){.split{display:block}.split aside{position:static;max-height:none;overflow:visible}
 .split.has-detail aside{display:none}.split:not(.has-detail) section{display:none}}
 @media (min-width:901px){.back{display:none}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:8px;
-border-left:5px solid var(--g);cursor:pointer}.card.sel{background:var(--sel)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-bottom:10px;
+border-left:6px solid var(--g);cursor:pointer;box-shadow:var(--shadow)}.card.sel{background:var(--sel);border-color:var(--accent)}
+.card:hover{border-color:var(--accent)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.name{font-weight:700;font-size:15px}.badge{font-size:12px;font-weight:700;color:#fff;background:var(--g);
-border-radius:6px;padding:2px 7px;white-space:nowrap}
-.meta{color:var(--sub);font-size:13px;margin-top:2px}
-.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.chip{background:var(--chip);border-radius:6px;
-padding:2px 7px;font-size:12px}
+.name{font-weight:800;font-size:17px}.badge{font-size:13px;font-weight:800;color:#fff;background:var(--g);
+border-radius:7px;padding:3px 9px;white-space:nowrap}.badge.lg{font-size:16px;padding:6px 14px;border-radius:9px}
+.meta{color:var(--sub);font-size:14px;margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{background:var(--chip);border-radius:7px;
+padding:3px 9px;font-size:13px;font-weight:500}
 .g-긴급{--g:var(--urgent)}.g-우선{--g:var(--high)}.g-관찰{--g:var(--watch)}.g-정상{--g:var(--ok)}
-h2{font-size:15px;margin:20px 0 8px;color:var(--navy)}
-.back{border:0;background:none;color:var(--navy);font-size:15px;padding:4px 0;margin-bottom:6px;cursor:pointer}
-.big{font-size:21px;font-weight:800}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-@media (min-width:700px){.kpis{grid-template-columns:repeat(8,1fr)}}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 4px;text-align:center}
-.kpi b{display:block;font-size:18px}.kpi span,.kpi small{font-size:11px;color:var(--sub)}
-.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+h2{font-size:18px;font-weight:800;margin:26px 0 10px;color:var(--navy);padding-left:10px;border-left:4px solid var(--accent);line-height:1.3}
+h2 small{font-size:14px;font-weight:500;color:var(--sub);margin-left:4px}
+.back{border:0;background:none;color:var(--navy);font-size:16px;font-weight:700;padding:4px 0;margin-bottom:8px;cursor:pointer}
+.big{font-size:25px;font-weight:800;letter-spacing:-.3px}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);
+border-left:8px solid var(--g);border-radius:14px;padding:14px 18px;box-shadow:var(--shadow)}
+.sumbar{font-size:16px;padding:14px 18px;border-left:6px solid var(--accent)}
+/* 모니터형 배치: 넓은 화면에서 블록을 좌우 2단(아주 넓으면 3단)으로 */
+.dg{display:grid;grid-template-columns:minmax(0,1fr);gap:0 22px;align-items:start}
+.blk{min-width:0}.blk>h2:first-child{margin-top:22px}
+@media (min-width:1360px){.dg{grid-template-columns:repeat(2,minmax(0,1fr))}.blk.wide{grid-column:1/-1}}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:0 14px;align-items:start}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 4px;text-align:center;box-shadow:var(--shadow)}
+.kpi b{display:block;font-size:24px;font-weight:800;line-height:1.25;color:var(--mute)}.kpi.hot b{color:var(--urgent)}
+.kpi span{display:block;font-size:13px;font-weight:700;color:var(--ink)}.kpi small{font-size:12px;color:var(--sub)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 15px;box-shadow:var(--shadow)}
 .warn{background:var(--warn-bg)}
-ul.hl{margin:0;padding-left:18px}ul.hl li{margin:3px 0}
-.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
-.tbl{width:100%;border-collapse:collapse;font-size:13px}
-.tbl th,.tbl td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
-.tbl th{color:var(--sub);font-weight:600;font-size:12px;background:var(--card);position:sticky;top:0}
-.td{display:flex;gap:8px;align-items:flex-start;margin-top:7px;font-size:14px}.td .tl{flex:none;width:58px;color:var(--sub);font-size:12px;padding-top:2px}
+ul.hl{margin:0;padding-left:20px}ul.hl li{margin:5px 0;font-size:16px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.tbl th,.tbl td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.tbl th{color:var(--ink);font-weight:700;font-size:13px;background:var(--th);position:sticky;top:0}
+.tbl tr:last-child td{border-bottom:0}
+.td{display:flex;gap:8px;align-items:flex-start;margin-top:9px;font-size:15px}.td .tl{flex:none;width:62px;color:var(--sub);font-size:13px;font-weight:700;padding-top:2px}
 .td .chip{margin:0 3px 3px 0;display:inline-block}
-.af .afl{font-size:12px;color:var(--sub);margin:8px 0 2px}.af .afl:first-child{margin-top:0}
-button.ch{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;margin:2px 2px 0 0}
+.af .afl{font-size:13px;font-weight:700;color:var(--sub);margin:10px 0 3px}.af .afl:first-child{margin-top:0}
+button.ch,a.ch{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:600;cursor:pointer;margin:2px 2px 0 0;display:inline-block}
 button.ch.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-input.afi{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;background:var(--card);color:var(--ink);min-width:0}
+input.afi,select.afi{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:14px;background:var(--card);color:var(--ink);min-width:0}
 td.few{opacity:.5}
-small.cn{color:var(--sub);font-size:11px;font-weight:400}
-details.gd{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
-details.gd summary{padding:10px 12px;cursor:pointer;font-weight:700}details.gd[open] summary{border-bottom:1px solid var(--line)}
-.gs{padding:8px 12px 4px;font-size:14px}.gs ul{margin:2px 0 10px;padding-left:18px}.gs li{margin:2px 0}
-.gs .gref{font-size:12px;color:var(--sub);margin:0 0 8px}
-.gs .h1{color:var(--navy)}.gs .h2{color:var(--ok)}.gs .h3{color:var(--urgent)}
+small.cn{color:var(--sub);font-size:12px;font-weight:400}
+details.gd{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;box-shadow:var(--shadow)}
+details.gd summary{padding:12px 14px;cursor:pointer;font-weight:800;font-size:16px}details.gd[open] summary{border-bottom:1px solid var(--line)}
+.gs{padding:10px 14px 6px;font-size:15px}.gs ul{margin:3px 0 12px;padding-left:20px}.gs li{margin:3px 0}
+.gs .gref{font-size:13px;color:var(--sub);margin:0 0 8px}
+.gs b.h1,.gs .h1{color:var(--navy)}.gs .h2{color:var(--ok)}.gs .h3{color:var(--urgent)}
 .tbl td.l,.tbl th.l{text-align:left}.tbl td.wrap{white-space:normal;text-align:left;min-width:180px}
 .tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:var(--sel)}
 .tbl th.sort{cursor:pointer}.tbl th.sort:after{content:" ↕";opacity:.4}
-.tbl .stick{position:sticky;left:0;background:var(--card);z-index:1}
-.tbl tr.tot td{font-weight:700;background:var(--chip)}
-.neg{color:var(--urgent);font-weight:700}.flag{color:var(--urgent);font-size:12px}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--g);margin-right:5px}
-label.ck{display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
-label.ck input{width:20px;height:20px;margin-top:2px;flex:none}label.ck b{display:block;font-size:14px}
-label.ck span{font-size:13px;color:var(--sub)}
-textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:10px;padding:8px;
-background:var(--card);color:var(--ink);font-size:14px}
-.foot{color:var(--sub);font-size:11px;margin-top:22px;text-align:center}
-.empty{color:var(--sub);text-align:center;padding:30px 0}
-.placeholder{color:var(--sub);text-align:center;padding:80px 0}
-.note{color:var(--sub);font-size:12px;margin:6px 2px}
+.tbl .stick{position:sticky;left:0;background:var(--card);z-index:1;font-weight:700}
+.tbl tr.tot td{font-weight:800;background:var(--chip)}
+.neg{color:var(--urgent);font-weight:800}.flag{color:var(--urgent);font-size:13px;font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--g);margin-right:6px}
+label.ck{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+label.ck:last-child{border-bottom:0}
+label.ck input{width:21px;height:21px;margin-top:2px;flex:none}label.ck b{display:block;font-size:15px}
+label.ck span{font-size:14px;color:var(--sub)}
+textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:10px;padding:10px;
+background:var(--card);color:var(--ink);font-size:15px;font-family:inherit}
+.foot{color:var(--sub);font-size:12px;margin-top:28px;text-align:center}
+.empty{color:var(--sub);text-align:center;padding:30px 0;font-size:15px}
+.placeholder{color:var(--sub);text-align:center;padding:80px 0;font-size:16px}
+.note{color:var(--sub);font-size:13.5px;margin:8px 2px;line-height:1.5}
+@media (max-width:600px){html,body{font-size:15.5px}main{padding:12px 14px 40px}header{padding-left:14px;padding-right:14px}
+.big{font-size:22px}h2{font-size:17px}.tbl{font-size:14px}.tbl th,.tbl td{padding:7px 7px}.fhead{padding:12px 14px}
+.cgrid{grid-template-columns:minmax(0,1fr)}}
 </style></head>
 <body>
 <header><div class="top"><h1>smaXtec 목장 모니터</h1><div class="asof">기준 __ASOF__ · 최근 24시간<!--CLOUD_NAV--></div></div>
@@ -257,43 +273,47 @@ function detail(id){
   const f = D.farms.find(x => x.id == id); if(!f) return `<div class="empty">목장을 찾을 수 없음</div>`;
   const ck = store.get(`ck:${f.id}:${day}`) || {}, memo = store.get(`memo:${f.id}`) || "";
   const cats = Object.keys(f.trend_types), mxT = Math.max(1,...cats.filter(c=>c!="건강 전체").flatMap(c=>f.trend_types[c]));
+  const B = (title, body, cls="") => `<section class="blk ${cls}">${title?`<h2>${title}</h2>`:""}${body}</section>`;
+  const W = html => html ? `<section class="blk wide">${html}</section>` : "";
+  const trials = D.trials.filter(t=>t.farm_id==f.id);
   return `<button class="back" onclick="location.hash='';">‹ 목록</button>
-  <div class="g-${f.grade}"><div class="row"><div class="big">${esc(f.name)}</div><span class="badge">${f.grade} ${f.score}점</span></div>
-  <div class="meta">센서 ${f.herd??"-"}두 · 마지막 수집 ${f.last_ok??"없음"}${f.stale?" · ⚠데이터 지연":""}</div></div>
-  <h2>1. 핵심 요약</h2><div class="box"><ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>
-  <h2>2. 알림 현황 — 두수 (24시간 · 72시간)</h2>
-  <div class="kpis">${f.counts.map(c=>`<div class="kpi"><span>${esc(c.label)}</span><b>${c.n24}</b><small>72h ${c.n72}</small></div>`).join("")}</div>
-  <div class="note">건강알림 24h <b>${f.health_d0}두</b> (${f.health_events}건) · 전일 ${f.health_d1}두 · 7일평균 ${f.health_7d??"-"}두${f.surge?" · <b class='neg'>급증</b>":""}</div>
-  <h2>3. 7일 추세 — 종류별 두수</h2>
-  <div class="scroll"><table class="tbl"><tr><th class="l">구분</th>${D.dates.map(d=>`<th>${d}</th>`).join("")}<th>7일 두수</th></tr>
+  <div class="fhead g-${f.grade}"><div><div class="big">${esc(f.name)}</div>
+  <div class="meta">센서 ${f.herd??"-"}두 · 마지막 수집 ${f.last_ok??"없음"}${f.stale?" · <b class='neg'>⚠데이터 지연</b>":""}</div></div>
+  <span class="badge lg">${f.grade} · ${f.score}점</span></div>
+  <div class="dg">
+  ${B("1. 핵심 요약", `<div class="box"><ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`)}
+  ${B("2. 알림 현황 <small>두수 · 24시간 (72시간)</small>", `<div class="kpis">${f.counts.map(c=>`<div class="kpi${c.n24?' hot':''}"><span>${esc(c.label)}</span><b>${c.n24}</b><small>72h ${c.n72}</small></div>`).join("")}</div>
+  <div class="note">건강알림 24h <b>${f.health_d0}두</b> (${f.health_events}건) · 전일 ${f.health_d1}두 · 7일평균 ${f.health_7d??"-"}두${f.surge?" · <b class='neg'>급증</b>":""}</div>`)}
+  ${B(`3. 조치 가이드 <small>지금 해당 신호 ${(f.guides||[]).length}개</small>`, guideSection(f.guides||[]))}
+  ${B("4. 확인할 개체 <small>최근 72시간</small>", f.animals.length?`<div class="scroll" style="max-height:420px;overflow:auto"><table class="tbl"><tr><th class="l">개체</th><th>상태</th><th>알림수</th><th class="l">알림 종류</th><th>마지막</th></tr>
+  ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td>${esc(a.status||"-")}</td><td><b>${a.n}</b></td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("")}</table></div>`
+  :`<div class="empty">해당 개체 없음</div>`)}
+  ${B("5. 7일 추세 <small>종류별 두수</small>", `<div class="scroll"><table class="tbl"><tr><th class="l">구분</th>${D.dates.map(d=>`<th>${d}</th>`).join("")}<th>7일 두수</th></tr>
   ${cats.map(c=>`<tr class="${c=='건강 전체'?'tot':''}"><td class="l">${esc(c)}</td>${f.trend_types[c].map(v=>`<td style="${c=='건강 전체'?'':heat(v,mxT)}">${v||""}</td>`).join("")}
    <td><b>${f.trend_total[c]}</b></td></tr>`).join("")}</table></div>
-  <div class="box" style="margin-top:8px">${bars(f.trend)}<div class="note">막대 = 건강알림 두수(일별, 같은 개체 반복은 1두)</div></div>
-  ${f.cluster?`<h2>집단신호 (의심 — 진단 아님)</h2><div class="box warn"><b>${f.cluster.n}두</b> · ${f.cluster.from} ~ ${f.cluster.to}<br>${esc(f.cluster.text)}
-    <div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")}</div></div>`:""}
-  <h2>4. 그룹 행동</h2>${f.groups.length?`<div class="scroll"><table class="tbl"><tr><th class="l">그룹</th><th>두수</th><th>반추(분)</th><th>7일평균</th><th>Δ반추</th><th>누운시간(h)</th><th>Δ누운시간</th><th>누워반추%</th><th class="l">판정</th></tr>
-  ${f.groups.map(g=>`<tr><td class="l">${esc(g.name)}</td><td>${g.n??""}</td><td>${g.rum??"-"}</td><td>${g.rum7??"-"}</td>
+  <div class="box" style="margin-top:8px">${bars(f.trend)}<div class="note">막대 = 건강알림 두수(일별, 같은 개체 반복은 1두)</div></div>`, "wide")}
+  ${f.cluster?B("집단신호 <small>의심 — 진단 아님</small>", `<div class="box warn"><b>${f.cluster.n}두</b> · ${f.cluster.from} ~ ${f.cluster.to}<br>${esc(f.cluster.text)}
+    <div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")}</div></div>`, "wide"):""}
+  ${B("6. 그룹 행동", (f.groups.length?`<div class="scroll"><table class="tbl"><tr><th class="l">그룹</th><th>두수</th><th>반추(분)</th><th>7일평균</th><th>Δ반추</th><th>누운시간(h)</th><th>Δ누운시간</th><th>누워반추%</th><th class="l">판정</th></tr>
+  ${f.groups.map(g=>`<tr><td class="l"><b>${esc(g.name)}</b></td><td>${g.n??""}</td><td><b>${g.rum??"-"}</b></td><td>${g.rum7??"-"}</td>
   <td class="${g.drum<0?'neg':''}">${sgn(g.drum)}</td><td>${g.lying_h??"-"}</td><td>${sgn(g.dlying)}</td><td>${g.share??"-"}</td>
   <td class="wrap flag">${g.flags.map(esc).join(", ")}</td></tr>`).join("")}
   </table></div>${D.bench?`<div class="note">비교 기준(담당목장 착유그룹 ${D.bench.n}개 중앙값): 반추 ${Math.round(D.bench.rum)}분 · 누운 시간 ${D.bench.lying_h}h · 누워반추 ${Math.round(D.bench.rum_lying_share)}%</div>`:""}`
-  :`<div class="empty">행동 데이터 없음</div>`}
-  ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""}
-  ${histSection(f)}
-  ${trSection(f)}
-  ${D.showDhi?dhiSection(f):""}
-  ${D.trials.filter(t=>t.farm_id==f.id).length?`<h2>투입 전후 비교</h2>${D.trials.filter(t=>t.farm_id==f.id).map(trialCard).join("")}`:""}
-  <h2>5. 확인할 개체 (최근 72시간)</h2>${f.animals.length?`<div class="scroll"><table class="tbl"><tr><th class="l">개체</th><th>상태</th><th>알림수</th><th class="l">알림 종류</th><th>마지막</th></tr>
-  ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td>${esc(a.status||"-")}</td><td>${a.n}</td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("")}</table></div>`
-  :`<div class="empty">해당 개체 없음</div>`}
-  <h2>6. 최근 24시간 알림 (${f.alerts24.length}건)</h2>${f.alerts24.length?`<div class="scroll" style="max-height:320px;overflow:auto"><table class="tbl"><tr><th>발생</th><th class="l">개체</th><th class="l">알림</th><th>상태</th><th>코드</th></tr>
+  :`<div class="empty">행동 데이터 없음</div>`)+
+  (CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""), "wide")}
+  ${B(`7. 최근 24시간 알림 <small>${f.alerts24.length}건</small>`, f.alerts24.length?`<div class="scroll" style="max-height:360px;overflow:auto"><table class="tbl"><tr><th>발생</th><th class="l">개체</th><th class="l">알림</th><th>상태</th><th>코드</th></tr>
   ${f.alerts24.map(a=>`<tr><td>${a.t}</td><td class="l"><b>${esc(a.animal)}</b></td><td class="l">${esc(a.type)}</td><td>${esc(a.status)}</td><td style="color:var(--sub)">${esc(a.raw)}</td></tr>`).join("")}</table></div>`
-  :`<div class="empty">없음</div>`}
-  <h2>7. 조치 가이드 — 지금 해당 신호 ${(f.guides||[]).length}개</h2>${guideSection(f.guides||[])}
-  <h2>8. 현장 점검 체크리스트</h2><div class="box">${f.checklist.map((c,i)=>`<label class="ck"><input type="checkbox" ${ck[i]?"checked":""}
-   onchange="tick('${f.id}',${i},this.checked)"><div><b>${esc(c.topic)}</b><span>${esc(c.text)}</span></div></label>`).join("")}</div>
-  <h2>9. 담당자·조치·결과 기록</h2>${ctSection(f)}${actSection(f)}
-  <h2>자유 메모</h2><textarea placeholder="농장주 의견·조치·다음 방문 (${CLOUD?"휴대폰·PC 모두에 자동 저장":"이 기기에만 저장"})" oninput="store.set('memo:${f.id}',this.value)">${esc(memo)}</textarea>
-  <div class="note" id="syncst">${CLOUD?"휴대폰·PC 모두에 자동 저장됩니다":"이 기기에만 저장됩니다"}</div>
+  :`<div class="empty">없음</div>`)}
+  ${B("8. 현장 점검 체크리스트", `<div class="box">${f.checklist.map((c,i)=>`<label class="ck"><input type="checkbox" ${ck[i]?"checked":""}
+   onchange="tick('${f.id}',${i},this.checked)"><div><b>${esc(c.topic)}</b><span>${esc(c.text)}</span></div></label>`).join("")}</div>`)}
+  ${W(histSection(f))}
+  ${W(trSection(f))}
+  ${D.showDhi?W(dhiSection(f)):""}
+  ${trials.length?B("투입 전후 비교", trials.map(trialCard).join(""), "wide"):""}
+  ${B("9. 담당자·조치·결과 기록", ctSection(f)+actSection(f))}
+  ${B("자유 메모", `<textarea placeholder="농장주 의견·조치·다음 방문 (${CLOUD?"휴대폰·PC 모두에 자동 저장":"이 기기에만 저장"})" oninput="store.set('memo:${f.id}',this.value)">${esc(memo)}</textarea>
+  <div class="note" id="syncst">${CLOUD?"휴대폰·PC 모두에 자동 저장됩니다":"이 기기에만 저장됩니다"}</div>`)}
+  </div>
   <div class="foot">센서 알림·행동지표 기반 선별 자료(진단 아님) · 목장 데이터 외부 공유 금지</div>`;
 }
 const GD = Object.fromEntries((D.guides||[]).map(g=>[g.id,g]));
@@ -429,8 +449,8 @@ function todayTab(){
   const pick = [...vis, ...D.farms.filter(f=>f.grade=="관찰")].slice(0,3);
   const pend = allActs().filter(needResult).sort((a,b)=>a.d.localeCompare(b.d));
   const fresh = D.farms.reduce((n,f)=>n+(f.transition?f.transition.fresh.filter(x=>x.n).length:0),0);
-  return `<div class="box"><b>${D.asOf.slice(5,10).replace("-","/")}</b> 기준 · 방문 권장(긴급·우선) <b>${vis.length}곳</b> · 집단신호 <b>${D.clusters}건</b>${fresh?` · 알림 있는 신선우 <b>${fresh}두</b>`:""}${pend.length?` · 결과 입력 대기 <b class="neg">${pend.length}건</b>`:""}</div>
-  <h2>오늘 가볼 목장 ${pick.length}곳</h2>
+  return `<div class="box sumbar"><b>${D.asOf.slice(5,10).replace("-","/")}</b> 기준 · 방문 권장(긴급·우선) <b>${vis.length}곳</b> · 집단신호 <b>${D.clusters}건</b>${fresh?` · 알림 있는 신선우 <b>${fresh}두</b>`:""}${pend.length?` · 결과 입력 대기 <b class="neg">${pend.length}건</b>`:""}</div>
+  <section class="blk wide"><h2>오늘 가볼 목장 <small>${pick.length}곳</small></h2><div class="cgrid">
   ${pick.length?pick.map((f,i)=>{ const a=oneAction(f), cows=f.animals.slice(0,3);
     return `<div class="card g-${f.grade}" style="cursor:default">
      <div class="row"><div class="name">${i+1}. ${esc(f.name)}</div><span class="badge">${f.grade} ${f.score}점</span></div>
@@ -440,15 +460,17 @@ function todayTab(){
      <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">
       <button type="button" class="ch" onclick="go('${f.id}')">목장 상세 ›</button>
       <button type="button" class="ch on" onclick="goAct('${f.id}')">조치 기록하기</button></div></div>`; }).join("")
-   :`<div class="empty">오늘은 방문이 필요한 목장이 없습니다 — 정기 방문 일정대로</div>`}
-  ${sentSection()}
-  ${orderSection()}
-  ${pend.length?`<h2>결과 입력 대기 (조치 후 7일 지남)</h2>
+   :`<div class="empty">오늘은 방문이 필요한 목장이 없습니다 — 정기 방문 일정대로</div>`}</div></section>
+  <div class="dg">
+  ${(x=>x?`<section class="blk">${x}</section>`:"")(orderSection())}
+  ${(x=>x?`<section class="blk">${x}</section>`:"")(sentSection())}
+  ${pend.length?`<section class="blk"><h2>결과 입력 대기 <small>조치 후 7일 지남</small></h2>
    ${pend.slice(0,8).map(x=>`<div class="box" style="margin-bottom:6px"><b>${esc(x.fname)}</b> · ${x.d.slice(5)} <small class="cn">(${daysAgo(x.d)}일 전)</small> · ${esc(x.target)}
     <div class="meta">${x.acts.map(esc).join(", ")}${x.memo?` — ${esc(x.memo)}`:""}</div>
     <div>${resSet(x).map(r=>chip(false,r,`actRes('${x.k}','${r}')`)).join("")}</div></div>`).join("")}
-    ${pend.length>8?`<div class="note">외 ${pend.length-8}건 — 각 목장 상세 '9. 조치·결과 기록'에서</div>`:""}`:""}
-  <div class="note">순서 = 방문 우선순위 점수(긴급 → 우선 → 관찰) · 할 조치 = 지금 신호에 맞는 조치 가이드의 첫 항목(전체는 목장 상세 7번) · 센서 신호 기반(진단 아님)</div>`;
+    ${pend.length>8?`<div class="note">외 ${pend.length-8}건 — 각 목장 상세 '9. 조치·결과 기록'에서</div>`:""}</section>`:""}
+  </div>
+  <div class="note">순서 = 방문 우선순위 점수(긴급 → 우선 → 관찰) · 할 조치 = 지금 신호에 맞는 조치 가이드의 첫 항목(전체는 목장 상세 3번) · 센서 신호 기반(진단 아님)</div>`;
 }
 
 /* ───── 조치·결과 기록 (act:<목장>:<id> 1건 = 1키, 기기 간 동기화) ───── */
@@ -650,13 +672,13 @@ function trTab(){
 }
 function dhiSection(f){
   const d=f.dhi;
-  if(!d) return `<h2>4-3. 검정성적·경제성</h2><div class="note">검정성적 엑셀을 올리면(${CLOUD?"계정 → 검정성적 올리기":"명령: python -m smxmon dhi 파일 --farm 목장이름"}) 유량·유성분·체세포를 알림과 연결해 유량 손실을 추정합니다.</div>`;
+  if(!d) return `<h2>검정성적·경제성</h2><div class="note">검정성적 엑셀을 올리면(${CLOUD?"계정 → 검정성적 올리기":"명령: python -m smxmon dhi 파일 --farm 목장이름"}) 유량·유성분·체세포를 알림과 연결해 유량 손실을 추정합니다.</div>`;
   const T=d.tests, f1=(v,k=1)=>v==null?"-":(+v).toFixed(k);
   const row=(l,fn,cls)=>`<tr><td class="l">${l}</td>${T.map(t=>`<td${cls?` class="${cls(t)||''}"`:""}>${fn(t)}</td>`).join("")}</tr>`;
   const last=T[T.length-1];
   const cnt = c => c&&c[1] ? ` <small class="cn">${c[0]}/${c[1]}두</small>` : "";
   const warns = [...new Set(T.flatMap(t=>(t.warn||[]).map(w=>`${t.date.slice(2)} ${w}`)))];
-  return `<h2>4-3. 검정성적·경제성 <small style="color:var(--sub);font-weight:400">최근 ${T.length}회 · 원유 ${d.milk_price.toLocaleString()}원/kg 가정</small></h2>
+  return `<h2>검정성적·경제성 <small style="color:var(--sub);font-weight:400">최근 ${T.length}회 · 원유 ${d.milk_price.toLocaleString()}원/kg 가정</small></h2>
   <div class="scroll"><table class="tbl"><tr><th class="l">검정일</th>${T.map(t=>`<th>${t.date.slice(2)}</th>`).join("")}</tr>
    ${row("검정 두수 (센서 연결)",t=>`${t.n} <small class="cn">${t.matched}</small>`)}
    ${row("평균 유량 kg",t=>`<b>${f1(t.milk)}</b>`)}
@@ -679,7 +701,7 @@ function dhiSection(f){
 function trSection(f){
   const t=f.transition, b=D.tbench; if(!t) return "";
   const cell = (v,bv,hi) => { if(v==null) return "-"; const bad = bv!=null && (hi ? v<=bv-15 : v>=bv+10); return `<span class="${bad?'neg':''}">${Math.round(v)}%</span>`; };
-  return `<h2>4-2. 전환기 성적 <small style="color:var(--sub);font-weight:400">분만 후 21일 · 최근 90일 완료 분만 ${t.n}두${t.rank?` · 무사통과 ${t.rank}/${t.of}위`:t.small?" · 참고용":""}</small></h2>
+  return `<h2>전환기 성적 <small style="color:var(--sub);font-weight:400">분만 후 21일 · 최근 90일 완료 분만 ${t.n}두${t.rank?` · 무사통과 ${t.rank}/${t.of}위`:t.small?" · 참고용":""}</small></h2>
   <div class="scroll"><table class="tbl"><tr><th class="l">구분</th><th>무사통과</th>${D.tInd.map(([,l])=>`<th>${l}</th>`).join("")}<th>분만전반추↓</th></tr>
   <tr><td class="l"><b>이 목장 (90일)</b></td><td><b>${cell(t.healthy,b.healthy,true)}</b>${cn(t,"healthy")}</td>${D.tInd.map(([c])=>`<td>${cell(t.rates[c],b[c],false)}${cn(t,"rate:"+c)}</td>`).join("")}<td>${cell(t.pre_rum,b.pre_rum,false)}${cn(t,"pre_rum")}</td></tr>
   ${t.n_first?`<tr><td class="l">초산우</td><td>-</td>${D.tInd.map(([c])=>`<td>${pc(t.rates_first[c])}${cn(t,"first:"+c)}</td>`).join("")}<td>-</td></tr>
@@ -814,9 +836,9 @@ function trialTab(){
 /* ───── 집단신호 ───── */
 function cluTab(){
   const fs = D.farms.filter(f=>f.cluster);
-  return fs.length ? fs.map(f=>`<div class="card g-${f.grade}" onclick="go('${f.id}')"><div class="row"><div class="name">${esc(f.name)}</div>
+  return fs.length ? `<div class="cgrid">`+fs.map(f=>`<div class="card g-${f.grade}" onclick="go('${f.id}')"><div class="row"><div class="name">${esc(f.name)}</div>
    <span class="badge">${f.cluster.n}두</span></div><div class="meta">${f.cluster.from} ~ ${f.cluster.to}</div>
-   <div style="margin-top:6px;font-size:14px">${esc(f.cluster.text)}</div><div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")}</div></div>`).join("")
+   <div style="margin-top:6px;font-size:14px">${esc(f.cluster.text)}</div><div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")}</div></div>`).join("")+`</div>`
    + `<div class="note">단시간에 여러 개체가 체온·반추 알림 → 사료·급여·환경·전염성 질병 등 공통 원인 '의심' 신호(진단 아님)</div>`
    : `<div class="empty">집단신호 없음</div>`;
 }

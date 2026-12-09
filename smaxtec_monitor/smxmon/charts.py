@@ -199,13 +199,13 @@ function smxDraw(d){
       path+=(prev&&tt-prev<3*36e5?"L":"M")+x.toFixed(1)+","+Y(y).toFixed(1); prev=tt;}
     const ref=k=="temp"?`<line x1="${L}" x2="${W-R}" y1="${Y(39.5)}" y2="${Y(39.5)}" stroke="#c0392b" opacity=".25" stroke-dasharray="2 3"/><text x="${W-R}" y="${Y(39.5)-2}" font-size="8" text-anchor="end" fill="#c0392b" opacity=".6">39.5</text>`:"";
     const f=k=="temp"?(x=>x.toFixed(1)):(x=>Math.round(x));
-    return `<div style="font-size:12px;font-weight:700;color:${COL[k]};margin-top:4px">${S[k].name}${S[k].unit?` <span class="sub" style="font-weight:400">(${S[k].unit})</span>`:""}</div>
+    return `<div style="font-size:13.5px;font-weight:800;color:${COL[k]};margin-top:4px">${S[k].name}${S[k].unit?` <span class="sub" style="font-weight:400">(${S[k].unit})</span>`:""}</div>
      <svg viewBox="0 0 ${W} ${H+2}" width="100%" style="max-width:560px;display:block">${days}${ref}${marks}${cen}
      <path d="${path}" fill="none" stroke="${COL[k]}" stroke-width="1.6"/>
      <text x="2" y="10" font-size="9" fill="currentColor" opacity=".6">${f(mx-pad)}</text><text x="2" y="${H-2}" font-size="9" fill="currentColor" opacity=".6">${f(mn+pad)}</text></svg>`;}).join("");
   const lg=[...new Set((d.marks||[]).map(m=>m.label))].map(l=>`<span style="color:${MC[l]||"#999"}">┆${l}</span>`).join(" ");
-  return panels+`<div class="sub" style="font-size:11px;display:flex;justify-content:space-between"><span>${d.from.slice(5,16)}</span><span>${d.to.slice(5,16)}</span></div>
-   <div class="sub" style="font-size:11px">1시간 평균 · 세로 점선 = 알림 ${lg}${d.center?' · <span style="color:#ed7d31">│알림 시각</span>':""}${d.cached?" · 1시간 내 저장본":""}</div>`;
+  return panels+`<div class="sub" style="font-size:12.5px;display:flex;justify-content:space-between"><span>${d.from.slice(5,16)}</span><span>${d.to.slice(5,16)}</span></div>
+   <div class="sub" style="font-size:12.5px">1시간 평균 · 세로 점선 = 알림 ${lg}${d.center?' · <span style="color:#ed7d31">│알림 시각</span>':""}${d.cached?" · 1시간 내 저장본":""}</div>`;
 }
 function smxTipShow(svg,ev){
   const D=JSON.parse(svg.dataset.tip), n=D.d.length, tip=svg.parentNode.querySelector('.xt'), ln=svg.querySelector('.xl');

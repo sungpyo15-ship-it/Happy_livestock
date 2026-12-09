@@ -27,13 +27,13 @@ PH_COL = {"적응": "rgba(255,193,7,.16)", "투입": "rgba(47,117,181,.10)", "�
 EXTRA_CSS = """
 textarea{width:100%;min-height:70px;padding:10px;font-size:15px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 input[type=number]{width:100%;padding:11px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
-main{max-width:760px}.tbl td,.tbl th{text-align:center;white-space:nowrap}.tbl td.l,.tbl th.l{text-align:left;white-space:normal}
+.tbl td,.tbl th{text-align:center;white-space:nowrap}.tbl td.l,.tbl th.l{text-align:left;white-space:normal}
 .scroll{overflow-x:auto}.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.kpi div{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px}
-.chip{display:inline-block;border:1px solid var(--line);border-radius:16px;padding:6px 11px;font-size:14px;background:transparent;color:var(--navy);cursor:pointer}
-.chip.on{background:var(--navy);color:#fff}.warn{color:#b45309;font-size:14px}details summary{cursor:pointer;font-weight:700;color:var(--navy)}
+.kpi div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--th)}.kpi b{display:block;font-size:22px;font-weight:800}
+.chip{display:inline-block;border:1.5px solid var(--line);border-radius:16px;padding:7px 13px;font-size:14.5px;font-weight:600;background:transparent;color:var(--navy);cursor:pointer}
+.chip.on{background:var(--navy);color:#fff}.warn{color:#b45309;font-size:15px;font-weight:600}details summary{cursor:pointer;font-weight:700;color:var(--navy)}
 .xt{position:absolute;top:4px;width:150px;padding:6px 8px;border-radius:8px;background:rgba(27,36,48,.9);color:#fff;font-size:12px;line-height:1.45;pointer-events:none;z-index:2}
-.lg{font-size:12px;color:var(--sub)}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
+.lg{font-size:13px;color:var(--sub);font-weight:600}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
 """
 TIP_JS = "<script>" + CHART_JS + "</script>"
 COPY_JS = """<script>
@@ -136,13 +136,14 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
     running: set[int] = set()
     lock = threading.Lock()
 
-    def page(title: str, body: str) -> Response:
+    def page(title: str, body: str, wide: bool = True) -> Response:
         doc = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-               f'<meta name="theme-color" content="#1f4e78"><meta name="apple-mobile-web-app-capable" content="yes">'
+               f'<meta name="theme-color" content="#1e6e3c"><meta name="apple-mobile-web-app-capable" content="yes">'
                f'<meta name="apple-mobile-web-app-title" content="비교시험"><link rel="manifest" href="/trial/manifest.webmanifest">'
                f'<link rel="apple-touch-icon" href="/trial/icon-180.png"><title>{e(title)}</title><style>{css}{EXTRA_CSS}</style></head>'
-               f'<body><header><b>비교시험</b><a href="/trial">시험 목록</a></header><main>{body}</main></body></html>')
+               f'<body><header style="background:#1e5a36"><div class="hw"><b>비교시험</b><a href="/trial">시험 목록</a></div></header>'
+               f'<main{" class=wide" if wide else ""}>{body}</main></body></html>')
         return Response(doc, mimetype="text/html")
 
     def is_admin(user) -> bool:
@@ -231,7 +232,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
           <li>저장하면 smaXtec에서 기간 자료를 받아 계산합니다(처음 1회 수십 초, 이후엔 저장본 사용).</li>
           <li>결과 화면에서 표 복사, 엑셀·PPT 받기. 시험이 진행 중이면 '다시 계산'으로 최신 자료 반영.</li>
           <li>홈 화면 앱: Safari 공유 → 홈 화면에 추가 (아이콘 이름 '비교시험')</li></ol></details>
-          <p class="sub"><a href="/">‹ 목장 모니터 앱</a></p></div>{''.join(rows) or '<div class="card sub">등록된 시험이 없습니다.</div>'}"""
+          <p class="sub"><a href="/">‹ 목장 모니터 앱</a></p></div><div class="cols">{''.join(rows) or '<div class="card sub">등록된 시험이 없습니다.</div>'}</div>"""
         return page("비교시험", body)
 
     # ───── 등록·수정 ─────
@@ -270,7 +271,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
           <script>function sh(){{const d=document.querySelector('input[name=design]:checked').value;
             document.getElementById('d-one').style.display=d=='farms'?'none':'';document.getElementById('d-farms').style.display=d=='farms'?'grid':'none';
             document.getElementById('d-groups').style.display=d=='animals'?'none':'';document.getElementById('d-animals').style.display=d=='animals'?'grid':'none';}}sh();</script>"""
-        return page("시험 등록", body)
+        return page("시험 등록", body, wide=False)
 
     @app.get("/trial/new")
     def xt_new():
@@ -495,7 +496,8 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         foot = (f"<div class='card'><details><summary>방법·주의</summary><ul class='sub'>" + "".join(f"<li>{e(c)}</li>" for c in CAUTION)
                 + f"</ul></details><form method='post' action='/trial/{tid}/delete' onsubmit=\"return confirm('이 시험을 지울까요?')\">"
                 f"<input type='hidden' name='csrf' value='{e(csrf)}'><button class='ghost' style='color:var(--bad)'>시험 삭제</button></form></div>")
-        body = hdr + summ + "".join(cards) + msg_card + rep + ani + evc + foot + COPY_JS + TIP_JS
+        body = (f"<div class='top2'>{hdr}{summ}</div><div class='cols'>{''.join(cards)}</div>"
+                + msg_card + rep + ani + evc + foot + COPY_JS + TIP_JS)
         return page(t.get("name") or "시험", body)
 
     def _file(tid: int, kind: str):

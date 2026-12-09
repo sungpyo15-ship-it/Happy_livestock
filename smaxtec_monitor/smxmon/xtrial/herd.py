@@ -100,7 +100,7 @@ def herd_html(h: dict[str, Any], n_days: int) -> str:
     legend = " ".join(f"<span style='white-space:nowrap'><i style='display:inline-block;width:10px;height:10px;border-radius:2px;"
                       f"background:{PALETTE[i % len(PALETTE)]};margin:0 3px 0 6px'></i>{e(g['name'])} {g['n']}두</span>"
                       for i, g in enumerate(gs))
-    parts = [f"<div>{sel}</div><div class='sub' style='font-size:12px;margin:4px 0'>{legend}</div>"]
+    parts = [f"<div>{sel}</div><div class='sub' style='font-size:13.5px;margin:4px 0'>{legend}</div>"]
     for key, title, dec in CHARTS:
         unit = "°C" if key.startswith("temp") else h["units"].get(key, "")
         ch = multi_chart(h["dates"], gs, key, dec)
@@ -111,5 +111,5 @@ def herd_html(h: dict[str, Any], n_days: int) -> str:
             "반추 점선 = 착유우 400·450·500·550분 · 체온 점선 39.5·40.0℃ · 우군 구성은 현재 기준")
     if h["errors"]:
         note += f" · ⚠ 일부 조회 실패 {len(h['errors'])}건(잠시 뒤 다시)"
-    parts.append(f"<div class='sub' style='font-size:12px;margin-top:6px'>{e(note)}</div>")
+    parts.append(f"<div class='sub' style='font-size:13.5px;margin-top:6px'>{e(note)}</div>")
     return "".join(parts)
