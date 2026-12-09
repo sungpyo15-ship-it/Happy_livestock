@@ -29,7 +29,7 @@ MANIFEST = {
 }
 
 # 네트워크 우선(최신 데이터) → 실패하면 저장본(오프라인)
-SERVICE_WORKER = """const C='smxmon-v4';
+SERVICE_WORKER = """const C='smxmon-v5';
 self.addEventListener('push',e=>{let d={};try{d=e.data.json();}catch(x){d={title:'목장모니터',body:e.data?e.data.text():''};}
   e.waitUntil(self.registration.showNotification(d.title||'목장모니터',{body:d.body||'',tag:d.tag||undefined,renotify:!!d.tag,
     data:{url:d.url||'/'},icon:'/icon-192.png',badge:'/icon-192.png'}));});
@@ -41,19 +41,30 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
     for(const w of ws){ try{ w.postMessage({nav:u}); }catch(x){} }
     for(const w of ws){ if('focus' in w){ try{ return await w.focus(); }catch(x){} } }
     return clients.openWindow(u);})());});
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','manifest.webmanifest','icon-192.png'])));});
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('install',e=>{self.skipWaiting();});
+// 예전 저장본(이전 버전 캐시) 삭제
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const k of await caches.keys()){ if(k!==C && k!=='smx-nav') await caches.delete(k); }
+  await self.clients.claim();})()));
+// 화면(HTML): 항상 서버 최신본. 연결이 안 될 때만 저장본 + '저장된 화면' 안내 띠
+// 그 밖(아이콘 등): 네트워크 우선, 실패 시 저장본
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET')return;
+  const q=e.request; if(q.method!=='GET')return;
+  const page = q.mode==='navigate' || (q.headers.get('accept')||'').includes('text/html');
   e.respondWith((async()=>{
     try{
-      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),5000);
-      const r=await fetch(e.request,{signal:ctl.signal,cache:'no-store'});clearTimeout(t);
-      if(r.ok){const c=await caches.open(C);c.put(e.request,r.clone());}
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(), page?30000:8000);
+      const r=await fetch(q,{signal:ctl.signal,cache:'no-store'});clearTimeout(t);
+      if(r.ok && !r.redirected){const c=await caches.open(C);await c.put(q,r.clone());}
       return r;
     }catch(err){
-      const hit=await caches.match(e.request)||await caches.match('./');
-      return hit||new Response('오프라인 — 저장된 화면 없음',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+      const hit=await caches.match(q)||(page?await caches.match('/'):null);
+      if(!hit) return new Response('인터넷 연결이 없어 화면을 열 수 없습니다. 연결 후 다시 여세요.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+      if(!page) return hit;
+      const txt=await hit.text();
+      const bar='<div style="position:sticky;top:0;z-index:99;background:#b45309;color:#fff;padding:10px 14px;font:600 15px sans-serif;text-align:center">'
+        +'인터넷 연결이 안 돼 <b>저장된 예전 화면</b>을 보여 주는 중 · <a href="" style="color:#fff;text-decoration:underline" onclick="location.reload();return false">다시 불러오기</a></div>';
+      return new Response(txt.replace(/<body[^>]*>/i, m=>m+bar),{headers:{'Content-Type':'text/html; charset=utf-8'}});
     }
   })());
 });

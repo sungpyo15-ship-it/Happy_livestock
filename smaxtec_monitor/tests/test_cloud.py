@@ -372,3 +372,18 @@ def test_rebuild_without_api(env):
     assert r.get("ok") == 1 and not r.get("failed")       # 수집 안 한 계정(ADMIN·OTHER)은 건너뜀
     assert "old" != dash.read_text(encoding="utf-8") and "const D" in dash.read_text(encoding="utf-8")
     assert any("완료" in x for x in lines)
+
+
+def test_app_version_and_fresh_sw(env):
+    """PC 앱이 예전 저장본을 보여 주지 않게: 화면(HTML)은 서버 우선(긴 대기), 이전 캐시 삭제, 새 화면이면 자동 새로고침."""
+    store, app = env
+    c = app.test_client()
+    sw = c.get("/sw.js").get_data(as_text=True)
+    assert "smxmon-v5" in sw and "caches.delete" in sw and "저장된 예전 화면" in sw
+    c.post("/login", data={"username": USER, "password": "pw"})
+    _wait(store, USER)
+    home = c.get("/").get_data(as_text=True)
+    v = int(re.search(r"v:(\d+)\}", home).group(1))
+    d = c.get("/api/version").get_json()
+    assert d["v"] == v > 0 and "/api/version" in home
+    assert app.test_client().get("/api/version").status_code in (302, 401)   # 로그인 필요

@@ -971,6 +971,16 @@ if (CLOUD) {
 }
 // 아이폰 홈 화면 앱: HTTPS 로 열렸을 때 마지막 화면을 저장(오프라인에서도 열림)
 __NAV_JS__
+// 클라우드: 켜 둔 앱으로 돌아오거나 10분마다, 서버에 새 화면이 있으면 자동으로 새로 불러옴(입력 중이면 미룸)
+if (CLOUD && CLOUD.v) {
+  let busy = false;
+  const chk = () => { if(busy || document.hidden) return; busy = true;
+    fetch("/api/version", {credentials:"same-origin", cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{
+      const typing = ["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName);
+      if(d && d.v > CLOUD.v && !typing) location.reload();
+    }).catch(()=>{}).finally(()=>{ busy = false; }); };
+  document.addEventListener("visibilitychange", chk); window.addEventListener("focus", chk); setInterval(chk, 600000); chk();
+}
 if ("serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }

@@ -184,6 +184,15 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             resp.headers.setdefault("Cache-Control", "no-cache")
         return resp
 
+    @app.get("/api/version")
+    def api_version():
+        """앱 화면이 새로 만들어졌는지(파일 시각) — 켜 둔 앱이 돌아올 때 자동 새로고침용. 가벼운 조회."""
+        user, _ = need_login()
+        f = store.user_dir(user.uid) / "reports" / "smaxtec_app.html"
+        v = int(f.stat().st_mtime) if f.exists() else 0
+        return Response(json.dumps({"v": v, "status": user.status}), mimetype="application/json",
+                        headers={"Cache-Control": "no-store"})
+
     # ───────── 홈 화면 앱 파일 ─────────
     @app.get("/manifest.webmanifest")
     def manifest():
@@ -289,7 +298,8 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             elif user.status == "login_failed":
                 nav += ' · <a href="/login" style="color:#ffd0d0">다시 로그인 필요</a>'
             page = f.read_text(encoding="utf-8").replace("<!--CLOUD_NAV-->", nav, 1)
-            page = page.replace("</head>", f"<script>window.SMX_CLOUD={{csrf:{json.dumps(csrf)}}};</script></head>", 1)
+            v = int(f.stat().st_mtime)
+            page = page.replace("</head>", f"<script>window.SMX_CLOUD={{csrf:{json.dumps(csrf)},v:{v}}};</script></head>", 1)
             return Response(page, mimetype="text/html")
         st = STATUS_TXT.get(user.status, user.status)
         body = f"""<div class="card"><h1>데이터 준비 중</h1>
