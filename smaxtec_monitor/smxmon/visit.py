@@ -60,10 +60,10 @@ def checklist(s: FarmSummary) -> list[tuple[str, str]]:
                                   "사조 잔량·선별채식, 급여 시각 변경, 사료 냄새·곰팡이"))
     if c.get("PH_LOW") or (s.cluster and "SARA" in s.cluster.interpretation):
         items.append(("산독증(SARA)", "농후사료 비율·1회 급여량, 분변 상태(묽음·기포·미소화 곡류), 완충제 사용, "
-                                       "신선우 농후사료 증량 속도"))
+                                       "FRESH COW 농후사료 증량 속도"))
     if c.get("KETOSIS") or c.get("MILK_FEVER") or any(g.group_name and "신선" in g.group_name and g.flags
                                                          for g in s.behaviour):
-        items.append(("전환기", "신선우 BCS·식욕, 요/혈중 케톤 간이검사, 건유후기 사료·DCAD, 분만 후 칼슘 보충"))
+        items.append(("전환기", "FRESH COW BCS·식욕, 요/혈중 케톤 간이검사, 건유후기 사료·DCAD, 분만 후 칼슘 보충"))
     if c.get("TEMP_HIGH", 0) >= 2 or (s.cluster and s.cluster.animals_by_type.get("TEMP_HIGH")):
         items.append(("체온·질병", "발열우 직장온 재확인, 유방염·폐렴·자궁염 감별, 동시 발생이면 수의사 진료·격리"))
     if c.get("HEAT_STRESS") or c.get("GROUP_TEMP"):
@@ -79,7 +79,7 @@ def checklist(s: FarmSummary) -> list[tuple[str, str]]:
     t = s.transition
     if t is not None and t.flags and not any(topic == "전환기" for topic, _ in items):
         items.append(("전환기", f"[{' / '.join(t.flags)}] 건유후기(close-up) 사료·섭취량·DCAD, 분만 전후 사양 이동·합사, "
-                                "신선우 BCS·식욕·케톤 간이검사, 분만 후 칼슘·에너지 보충 관리 확인"))
+                                "FRESH COW BCS·식욕·케톤 간이검사, 분만 후 칼슘·에너지 보충 관리 확인"))
     if not items:
         items.append(("정기 점검", "특이 신호 없음 → 사조 잔량, 분변, 반추 관찰 등 정기 항목 위주"))
     return items
@@ -309,7 +309,7 @@ def add_visit_sheet(wb: Workbook, s: FarmSummary, an: Analysis, mapper: AlertTyp
             rows.append(["담당목장 중앙값", pc(tb["healthy"])] + [pc(tb.get(c)) for c, _ in INDICATORS] + [pc(tb.get("pre_rum"))])
         row = _table(ws, row, hdr, rows, [2, 1, 1, 1, 1, 1, 1, 2])
         fresh_alert = [f"{x['label']}({x['dim']}일·{x['alerts']})" for x in t.fresh if x["n"]][:4]
-        line = (f"현재 신선우 {len(t.fresh)}두" + (f" — 알림: {', '.join(fresh_alert)}" if fresh_alert else " — 알림 없음")
+        line = (f"현재 FRESH COW {len(t.fresh)}두" + (f" — 알림: {', '.join(fresh_alert)}" if fresh_alert else " — 알림 없음")
                 + f"  ·  분만예정(14일) {len(t.upcoming)}두"
                 + (f" ({', '.join(u['label'] + ('⚠임박' if u.get('imminent') else ' ' + u['due']) for u in t.upcoming[:5])})" if t.upcoming else ""))
         _merge_text(ws, row, line, size=8, height=26 if len(line) > 90 else 15)

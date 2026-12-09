@@ -55,7 +55,7 @@ class TransitionStats:
     healthy_year: float | None = None
     rates_year: dict[str, float] = field(default_factory=dict)
     monthly: list[dict[str, Any]] = field(default_factory=list)
-    fresh: list[dict[str, Any]] = field(default_factory=list)     # 현재 신선우(분만 후 21일 이내)
+    fresh: list[dict[str, Any]] = field(default_factory=list)     # 현재 FRESH COW(분만 후 21일 이내)
     upcoming: list[dict[str, Any]] = field(default_factory=list)  # 분만 예정
     small: bool = True
     flags: list[str] = field(default_factory=list)
@@ -178,7 +178,7 @@ def farm_transition(conn: sqlite3.Connection, farm_id: str, as_of: datetime, map
                       sum("RUMINATION_DROP" in x["has"] for x in xs))
         st.monthly.append({"month": m, "n": len(xs), "healthy": _pct(hn, len(xs)), "ketosis": _pct(kn, len(xs)),
                            "rum": _pct(rn, len(xs)), "healthy_n": hn, "ketosis_n": kn, "rum_n": rn})
-    # 현재 신선우
+    # 현재 FRESH COW
     for c in sorted((c for c in calvings if c.t > as_of - post), key=lambda c: c.t, reverse=True):
         evs = [(t, lbl) for t, _, lbl in ev_by_animal.get(c.animal_id, []) if c.t <= t <= as_of]
         types: dict[str, int] = defaultdict(int)
@@ -260,5 +260,5 @@ def judge(st: TransitionStats, bench: dict[str, float], cfg: dict[str, Any]) -> 
     for code, lbl in INDICATORS[:3] + [INDICATORS[4]]:
         r = st.rates.get(code)
         if r is not None and r >= bench.get(code, 0) + gap:
-            st.flags.append(f"신선우 {lbl} {r:.0f}%(기준 {bench.get(code, 0):.0f}%)")
+            st.flags.append(f"FRESH COW {lbl} {r:.0f}%(기준 {bench.get(code, 0):.0f}%)")
 

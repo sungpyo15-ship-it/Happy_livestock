@@ -518,7 +518,7 @@ function todayTab(){
   const pick = [...vis, ...D.farms.filter(f=>f.grade=="관찰")].slice(0,3);
   const pend = allActs().filter(needResult).sort((a,b)=>a.d.localeCompare(b.d));
   const fresh = D.farms.reduce((n,f)=>n+(f.transition?f.transition.fresh.filter(x=>x.n).length:0),0);
-  return `<div class="box sumbar"><b>${D.asOf.slice(5,10).replace("-","/")}</b> 기준 · 방문 권장(긴급·우선) <b>${vis.length}곳</b> · 집단신호 <b>${D.clusters}건</b>${fresh?` · 알림 있는 신선우 <b>${fresh}두</b>`:""}${pend.length?` · 결과 입력 대기 <b class="neg">${pend.length}건</b>`:""}</div>
+  return `<div class="box sumbar"><b>${D.asOf.slice(5,10).replace("-","/")}</b> 기준 · 방문 권장(긴급·우선) <b>${vis.length}곳</b> · 집단신호 <b>${D.clusters}건</b>${fresh?` · 알림 있는 FRESH COW <b>${fresh}두</b>`:""}${pend.length?` · 결과 입력 대기 <b class="neg">${pend.length}건</b>`:""}</div>
   <section class="blk wide"><h2>오늘 가볼 목장 <small>${pick.length}곳</small></h2><div class="cgrid">
   ${pick.length?pick.map((f,i)=>{ const a=oneAction(f), cows=f.animals.slice(0,3);
     return `<div class="card g-${f.grade}" style="cursor:default">
@@ -728,7 +728,7 @@ function trTab(){
   <input type="search" placeholder="목장 검색" value="${esc(st.q)}" oninput="qIn(event,this)" style="margin-top:10px">
   ${fs.length?`<div class="scroll"><table class="tbl"><tr><th>순위</th><th class="l stick">목장</th><th class="sort" onclick="sortBy('n')">분만</th>
   <th class="sort" onclick="sortBy('healthy')">무사통과</th>${D.tInd.map(([c,l])=>`<th class="sort" onclick="sortBy('${c}')">${l}</th>`).join("")}
-  <th class="sort" onclick="sortBy('pre')">분만전반추↓</th><th class="sort" onclick="sortBy('yr')">12개월<br>무사통과</th><th>입력률</th><th class="sort" onclick="sortBy('fresh')">신선우</th><th class="sort" onclick="sortBy('up')">분만예정</th><th class="l">판정</th></tr>
+  <th class="sort" onclick="sortBy('pre')">분만전반추↓</th><th class="sort" onclick="sortBy('yr')">12개월<br>무사통과</th><th>입력률</th><th class="sort" onclick="sortBy('fresh')">FRESH COW</th><th class="sort" onclick="sortBy('up')">분만예정</th><th class="l">판정</th></tr>
   ${fs.map(f=>{const t=f.transition; return `<tr class="click" style="${t.small?'opacity:.55':''}" onclick="go('${f.id}')"><td>${t.rank??(t.small?"참고":"-")}</td>
    <td class="l stick">${esc(f.name)}</td><td>${t.n}${t.n_first?` <small>(초산${t.n_first})</small>`:""}</td>
    <td style="${t.healthy!=null?`background:rgba(var(--heat),${Math.max(0,Math.min(.8,(70-t.healthy)/70))})`:""}"><b>${pc(t.healthy)}</b>${cn(t,"healthy")}</td>
@@ -783,7 +783,7 @@ function trSection(f){
    <tr><td class="l">무사통과</td>${t.monthly.map(m=>`<td><b>${pc(m.healthy)}</b>${cm(m.healthy_n)}</td>`).join("")}</tr>
    <tr><td class="l">케토시스</td>${t.monthly.map(m=>`<td>${pc(m.ketosis)}${cm(m.ketosis_n)}</td>`).join("")}</tr>
    <tr><td class="l">반추↓</td>${t.monthly.map(m=>`<td>${pc(m.rum)}${cm(m.rum_n)}</td>`).join("")}</tr></table></div>`:""}
-  <h2>현재 신선우 (분만 후 21일 이내 ${t.fresh.length}두)</h2>${t.fresh.length?`<div class="scroll"><table class="tbl"><tr><th class="l">개체</th><th>산차</th><th>분만</th><th>경과일</th><th class="l">알림</th></tr>
+  <h2>현재 FRESH COW (분만 후 21일 이내 ${t.fresh.length}두)</h2>${t.fresh.length?`<div class="scroll"><table class="tbl"><tr><th class="l">개체</th><th>산차</th><th>분만</th><th>경과일</th><th class="l">알림</th></tr>
    ${t.fresh.map(x=>`<tr><td class="l"><b>${esc(x.label)}</b></td><td>${x.parity??"-"}</td><td>${x.calved}</td><td>${x.dim}</td><td class="wrap ${x.n?'flag':''}">${esc(x.alerts)||"없음"}</td></tr>`).join("")}</table></div>`
    :`<div class="empty">없음</div>`}
   <h2>분만 예정 (14일 이내 ${t.upcoming.length}두)</h2>${t.upcoming.length?`<div class="chips">${t.upcoming.map(u=>`<span class="chip">${u.imminent?'<b class="neg">임박</b> ':""}${esc(u.label)} ${u.due!="-"?u.due+` (${u.days<0?"예정일 지남":u.days+"일 후"})`:""}</span>`).join("")}</div>`

@@ -471,7 +471,7 @@ def _transition_sheet(wb, an: Analysis, rules: dict[str, Any]) -> None:
              ("12개월\n무사통과두수", 10, lambda f, t: n_(t, "healthy_year"), None),
              ("12개월\n케토시스%", 9, lambda f, t: v(t.rates_year.get("KETOSIS")), None),
              ("12개월\n케토시스두수", 10, lambda f, t: n_(t, "year:KETOSIS"), None),
-             ("현재\n신선우", 7, lambda f, t: len(t.fresh), None),
+             ("현재\nFRESH COW", 7, lambda f, t: len(t.fresh), None),
              ("분만예정\n(14일)", 8, lambda f, t: len(t.upcoming), None),
              ("판정", 40, lambda f, t: ", ".join(t.flags) or ("분만 적음(참고)" if t.small and t.n else ""), None)]
     hdr = [c[0] for c in cols]
