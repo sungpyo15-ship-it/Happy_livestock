@@ -365,3 +365,14 @@ def test_rum_nofever_signal():
     assert "rum_nofever" in actions.farm_guides(s)
     ids = {x["id"] for x in actions.visible_guides(False, False)}
     assert "rum_nofever" in ids and "sara" not in ids and not any("PH_LOW" in x["when"] for x in actions.visible_guides(False, False))
+
+
+def test_retired_sara_hidden_even_in_override(tmp_path, monkeypatch):
+    import json as _j
+    from smxmon import actions
+    monkeypatch.setenv("SMX_ACTIONS_OVERRIDE", str(tmp_path / "ov.json"))
+    old = {"id": "sara", "title": "반추위 산증", "when": ["GROUP_RUM"], "check": ["x"], "act": [], "vet": [], "ref": []}
+    (tmp_path / "ov.json").write_text(_j.dumps([old]), encoding="utf-8")
+    actions._cache.clear()
+    assert "sara" not in {g["id"] for g in actions.guides()}
+    actions._cache.clear()

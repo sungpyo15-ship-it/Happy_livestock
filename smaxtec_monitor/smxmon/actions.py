@@ -50,6 +50,9 @@ def default_guides() -> list[dict[str, Any]]:
     return [_clean(g) for g in load_toml("actions.toml", required=False).get("guide", []) if g.get("id") and g.get("title")]
 
 
+RETIRED = {"sara"}       # 없앤 가이드(국내 smaXtec pH 미측정) — 예전에 올린 엑셀에 남아 있어도 안 씀
+
+
 def guides() -> tuple[dict[str, Any], ...]:
     """현재 쓰는 가이드(관리자가 올린 것이 있으면 그것)."""
     p = override_path()
@@ -66,7 +69,7 @@ def guides() -> tuple[dict[str, Any], ...]:
                 data += [g for g in default_guides() if g["id"] not in have and (removed is None or g["id"] not in removed)]
             except (ValueError, KeyError, OSError, TypeError):
                 data = None
-        _cache.update(key=key, data=tuple(data or default_guides()))
+        _cache.update(key=key, data=tuple(g for g in (data or default_guides()) if g["id"] not in RETIRED))
     return _cache["data"]
 
 
