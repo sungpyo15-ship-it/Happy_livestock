@@ -69,6 +69,14 @@ def guides() -> tuple[dict[str, Any], ...]:
     return _cache["data"]
 
 
+DHI_CODES = {"SCC_HIGH", "FP_HIGH", "FP_LOW", "MUN_HIGH", "MUN_LOW"}
+
+
+def visible_guides(show_dhi: bool) -> list[dict[str, Any]]:
+    """화면용 — 검정성적을 숨기면 검정 신호로만 나오는 가이드는 뺌."""
+    return [g for g in guides() if show_dhi or not set(g["when"]) <= DHI_CODES]
+
+
 def is_custom() -> bool:
     p = override_path()
     return bool(p and p.exists())

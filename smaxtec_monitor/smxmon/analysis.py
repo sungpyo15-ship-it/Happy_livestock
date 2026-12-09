@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import os
+
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -120,6 +122,7 @@ class Analysis:
     behaviour: list[GroupBehaviour] = field(default_factory=list)
     transition_bench: dict[str, float] = field(default_factory=dict)
     trials: list[Any] = field(default_factory=list)
+    show_dhi: bool = False                                          # 검정성적 화면 표시
     history_bench: dict[Any, Any] = field(default_factory=dict)   # {30: {구분: 100두당 중앙값}, 90: {...}}   # trials.TrialResult
 
 
@@ -498,11 +501,13 @@ def analyze(conn: sqlite3.Connection, as_of: datetime, mapper: AlertTypeMapper, 
                            else "관찰" if s.score >= pr["watch"] else "정상")
                 s.reasons.append(s.transition.flags[0])
 
-    # 검정성적(올린 목장만)
-    from .dhi import farm_dhi
-    price = float(rules.get("economics", {}).get("milk_price", 1100))
-    for s in summaries:
-        s.dhi = farm_dhi(conn, s.farm_id, health, price)
+    # 검정성적(올린 목장만) — [features] dhi = false 면 화면·신호에서 숨김(자료는 보관)
+    show_dhi = bool(rules.get("features", {}).get("dhi", False)) or os.getenv("SMX_FEATURE_DHI") == "1"
+    if show_dhi:
+        from .dhi import farm_dhi
+        price = float(rules.get("economics", {}).get("milk_price", 1100))
+        for s in summaries:
+            s.dhi = farm_dhi(conn, s.farm_id, health, price)
 
     summaries.sort(key=lambda x: (-x.score, -x.health_d0, x.name))
 
@@ -518,4 +523,4 @@ def analyze(conn: sqlite3.Connection, as_of: datetime, mapper: AlertTypeMapper, 
     runs = [dict(r) for r in conn.execute(
         "SELECT * FROM collection_runs ORDER BY run_id DESC LIMIT 30").fetchall()]
     return Analysis(as_of, summaries, clusters, recent, long_rows, runs, hist,
-                    [g for f in summaries for g in f.behaviour], tbench, history_bench=hbench)
+                    [g for f in summaries for g in f.behaviour], tbench, history_bench=hbench, show_dhi=show_dhi)

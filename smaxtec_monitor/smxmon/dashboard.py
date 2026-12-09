@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .actions import guides
+from .actions import guides, visible_guides  # noqa: F401
 from .analysis import Analysis
 from .normalize import AlertTypeMapper
 from .pwa import write_pwa
@@ -34,7 +34,8 @@ def build_dashboard(an: Analysis, mapper: AlertTypeMapper, out_path: Path) -> Pa
         "months": f0.history.months if f0 and f0.history else [],
         "hbench": an.history_bench,
         "trials": [trial_payload(r) for r in getattr(an, "trials", [])],
-        "guides": list(guides()),
+        "guides": visible_guides(getattr(an, "show_dhi", False)),
+        "showDhi": bool(getattr(an, "show_dhi", False)),
     }
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -279,7 +280,7 @@ function detail(id){
   ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""}
   ${histSection(f)}
   ${trSection(f)}
-  ${dhiSection(f)}
+  ${D.showDhi?dhiSection(f):""}
   ${D.trials.filter(t=>t.farm_id==f.id).length?`<h2>투입 전후 비교</h2>${D.trials.filter(t=>t.farm_id==f.id).map(trialCard).join("")}`:""}
   <h2>5. 확인할 개체 (최근 72시간)</h2>${f.animals.length?`<div class="scroll"><table class="tbl"><tr><th class="l">개체</th><th>상태</th><th>알림수</th><th class="l">알림 종류</th><th>마지막</th></tr>
   ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td>${esc(a.status||"-")}</td><td>${a.n}</td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("")}</table></div>`

@@ -197,7 +197,8 @@ def test_action_records_excel(env):
     assert wb["조치별 요약"]["A5"].value == "수의사 진료 의뢰"
 
 
-def test_dhi_upload_web(env, tmp_path):
+def test_dhi_upload_web(env, tmp_path, monkeypatch):
+    monkeypatch.setenv("SMX_FEATURE_DHI", "1")      # 검정성적 화면은 기본 숨김 — 켠 상태로 시험
     import io
     from openpyxl import Workbook
     store, app = env

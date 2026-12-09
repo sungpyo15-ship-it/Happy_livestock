@@ -140,7 +140,8 @@ def test_validate_backtest(tmp_path):
     assert "오경보 표시 1건" in text and "진단" in text
 
 
-def test_dhi_upload_and_link(tmp_path):
+def test_dhi_upload_and_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMX_FEATURE_DHI", "1")
     """검정성적: 머리글 자동 인식(개/ml 체세포, 소수 유지방), 개체 연결, 알림 소 유량 차이·손실 추정."""
     import sqlite3
     from openpyxl import Workbook
@@ -311,3 +312,17 @@ def test_report_window_bad_start():
     t2.start = date(2026, 1, 1)
     r = TrialResult(t2, daily_full=[{"date": "2026-01-02", "phase": "투입"}])
     assert len(report_window(r)["rows"]) == 1
+
+
+def test_dhi_hidden_by_default(tmp_path, monkeypatch):
+    """검정성적은 기본 숨김 — 대시보드 4-3·검정 신호 가이드 없음."""
+    monkeypatch.delenv("SMX_FEATURE_DHI", raising=False)
+    as_of = datetime(2026, 11, 19, 5, 59)
+    build_demo(tmp_path / "d.db", as_of)
+    mapper = AlertTypeMapper(load_toml("alert_types.toml"))
+    with Database(tmp_path / "d.db") as db:
+        an = analyze(db.conn, as_of, mapper, load_toml("rules.toml"))
+    assert not an.show_dhi and all(f.dhi is None for f in an.farms)
+    html = build_dashboard(an, mapper, tmp_path / "d.html").read_text(encoding="utf-8")
+    data = json.loads(re.search(r"const D = (\{.*?\});\n", html, re.S).group(1))
+    assert data["showDhi"] is False and not {"scc_high", "fp_high", "mun"} & {g["id"] for g in data["guides"]}

@@ -12,6 +12,7 @@ import dataclasses
 import html
 import json
 import logging
+import os
 import re
 import time
 from collections import defaultdict, deque
@@ -291,16 +292,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
           <form method="post" action="/push/test"><input type="hidden" name="csrf" value="{csrf}"><button class="ghost" type="submit">시험 알림 보내기</button></form>
           <form method="post" action="/push/off"><input type="hidden" name="csrf" value="{csrf}"><button class="ghost" type="submit">내 알림 모두 끄기</button></form></div>
           {PUSH_JS}<script>{NAV_JS}</script></div>
-        <div class="card"><h2>검정성적 올리기</h2>
-          <p class="sub">검정 기관·목장 프로그램에서 받은 검정성적 엑셀(.xlsx)을 그대로 올리면 머리글(관리번호·이표·유량·유지방·체세포 등)로 열을 찾아
-          센서 개체와 연결합니다. 결과: 목장 상세 '4-3. 검정성적·경제성'(알림 소 유량 손실 추정).</p>
-          <form method="post" action="/dhi" enctype="multipart/form-data" class="row">
-            <input type="hidden" name="csrf" value="{csrf}">
-            <select name="farm" required><option value="">목장 선택</option>{farm_opts(user)}</select>
-            <input type="date" name="test_date" title="파일에 검정일이 없을 때만">
-            <input type="file" name="file" accept=".xlsx" required>
-            <button type="submit">올리기</button></form>
-          <a class="btn ghost" href="/files/dhi_template">직접 입력용 양식</a></div>
+        {dhi_card(user, csrf)}
         <div class="card"><h2>로그아웃 · 연결 해제</h2>
           <form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}">
             <button class="ghost" type="submit">로그아웃 (이 기기)</button></form>
@@ -311,6 +303,21 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             <button class="danger" type="submit">연결 해제</button></form></div>
         {admin_html(user, csrf) if store.admin and user.username == store.admin else guide_dl_html()}"""
         return _page("계정", body)
+
+    def dhi_card(user, csrf) -> str:
+        from ..config import load_toml
+        if not load_toml("rules.toml").get("features", {}).get("dhi", False) and os.getenv("SMX_FEATURE_DHI") != "1":     # 검정성적은 다른 앱에서 관리 중 — 숨김
+            return ""
+        return f"""<div class="card"><h2>검정성적 올리기</h2>
+  <p class="sub">검정 기관·목장 프로그램에서 받은 검정성적 엑셀(.xlsx)을 그대로 올리면 머리글(관리번호·이표·유량·유지방·체세포 등)로 열을 찾아
+  센서 개체와 연결합니다. 결과: 목장 상세 '4-3. 검정성적·경제성'(알림 소 유량 손실 추정).</p>
+  <form method="post" action="/dhi" enctype="multipart/form-data" class="row">
+    <input type="hidden" name="csrf" value="{csrf}">
+    <select name="farm" required><option value="">목장 선택</option>{farm_opts(user)}</select>
+    <input type="date" name="test_date" title="파일에 검정일이 없을 때만">
+    <input type="file" name="file" accept=".xlsx" required>
+    <button type="submit">올리기</button></form>
+  <a class="btn ghost" href="/files/dhi_template">직접 입력용 양식</a></div>"""
 
     def guide_dl_html() -> str:
         return """<div class="card"><h2>조치 가이드</h2>
