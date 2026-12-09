@@ -96,6 +96,10 @@ def headline(s: FarmSummary) -> list[str]:
     if s.surge:
         trend += f" — 급증({s.surge_reason})"
     lines.append(trend)
+    rn = getattr(s, "rum_nofever", None)
+    if rn:
+        who = ([f"{rn['n']}두({', '.join(rn['animals'][:5])}{' 외' if rn['n'] > 5 else ''})"] if rn["n"] >= rn["need"] else []) + rn["groups"][:2]
+        lines.append(f"반추 급감·체온 정상: {' · '.join(who)} — 사료·반추위 원인 점검(조치 가이드)")
     flagged = [f"{g.group_name} {', '.join(g.flags)}" for g in s.behaviour if g.flags and INCOMPLETE not in g.flags]
     if flagged:
         lines.append("그룹행동: " + " / ".join(flagged[:3]))

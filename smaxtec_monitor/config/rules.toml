@@ -45,6 +45,16 @@ types = ["TEMP_HIGH", "RUMINATION_DROP"]
 # pH 저하가 같은 창에서 이 개수 이상이면 '산독증(SARA) 의심' 문구 부여
 ph_low_for_sara = 1
 
+[rum_nofever]
+# 반추 급감·체온 정상 → 사료·반추위 원인(산증·급여 변화 등) 의심. 국내 smaXtec 은 pH 미측정 → 이 패턴으로 대신 선별 [관행]
+enabled = true
+window_hours = 72        # 최근 몇 시간 안 반추감소 알림
+fever_hours = 48         # 반추감소 앞뒤 이 시간 안에 체온상승 알림이 없으면 '체온 정상'
+calving_days = 5         # 분만 5일 이내 소는 제외(분만 전후 반추 감소는 정상 반응)
+min_animals = 3          # 개체 기준: 이 두수 이상이고
+min_pct = 3.0            #   목장 두수의 이 % 이상일 때 신호
+fever_pct = 2.0          # 그룹 기준: 착유 그룹 반추 감소 + 같은 기간 체온상승 소가 두수의 이 % 이하
+
 [behaviour]
 # smaXtec 그룹 행동 KPI (반추·누운 시간·서 있기·이동·함께 눕기). 그룹 평균값, 일 단위
 enabled = true

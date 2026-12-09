@@ -34,7 +34,7 @@ def build_dashboard(an: Analysis, mapper: AlertTypeMapper, out_path: Path) -> Pa
         "months": f0.history.months if f0 and f0.history else [],
         "hbench": an.history_bench,
         "trials": [trial_payload(r) for r in getattr(an, "trials", [])],
-        "guides": visible_guides(getattr(an, "show_dhi", False)),
+        "guides": visible_guides(getattr(an, "show_dhi", False), getattr(an, "show_ph", False)),
         "showDhi": bool(getattr(an, "show_dhi", False)),
     }
     blob = json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")

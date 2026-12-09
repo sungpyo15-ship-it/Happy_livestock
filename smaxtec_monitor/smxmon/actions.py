@@ -17,6 +17,7 @@ INCOMPLETE = "데이터 불완전(판정 제외)"
 SPECIAL = {
     "LYING": "누운 시간 감소·부족(그룹행동)", "SYNC": "함께 눕기 감소(그룹행동)", "GROUP_RUM": "그룹 반추 감소(그룹행동)",
     "RUM_LOW": "착유 우군 하루 반추 450분 미만(그룹행동)",
+    "RUM_DROP_NOFEVER": "반추 급감·체온 정상(여러 마리 또는 착유 그룹) — 사료·반추위 원인 의심",
     "SURGE": "건강 알림 급증(전일·7일 평균 대비)",
     "CLUSTER": "집단 신호 — 같은 시기 여러 마리 동시 알림",
     "TRANSITION": "전환기(분만 전후) 성적이 담당 목장 기준보다 나쁨",
@@ -72,9 +73,10 @@ def guides() -> tuple[dict[str, Any], ...]:
 DHI_CODES = {"SCC_HIGH", "FP_HIGH", "FP_LOW", "MUN_HIGH", "MUN_LOW"}
 
 
-def visible_guides(show_dhi: bool) -> list[dict[str, Any]]:
-    """화면용 — 검정성적을 숨기면 검정 신호로만 나오는 가이드는 뺌."""
-    return [g for g in guides() if show_dhi or not set(g["when"]) <= DHI_CODES]
+def visible_guides(show_dhi: bool, show_ph: bool = False) -> list[dict[str, Any]]:
+    """화면용 — 안 쓰는 기능(검정성적·pH)의 신호로만 나오는 가이드는 뺌."""
+    off = (set() if show_dhi else DHI_CODES) | (set() if show_ph else {"PH_LOW"})
+    return [g for g in guides() if not set(g["when"]) <= off]
 
 
 def is_custom() -> bool:
@@ -100,6 +102,8 @@ def signals(s: Any) -> set[str]:
             sig.add("GROUP_RUM")
         if getattr(g, "lactating", False) and g.rum is not None and 0 < g.rum < TH["rum_low"]:
             sig.add("RUM_LOW")
+    if getattr(s, "rum_nofever", None):
+        sig.add("RUM_DROP_NOFEVER")
     if getattr(s, "surge", False):
         sig.add("SURGE")
     if cl is not None:
@@ -202,8 +206,9 @@ def export_xlsx(path: Path, codes: dict[str, str]) -> Path:
     for code, name in list(codes.items()) + list(SPECIAL.items()):
         info.cell(row=r, column=1, value=code)
         info.cell(row=r, column=2, value=name)
-        c = info.cell(row=r, column=3, value=", ".join(used.get(code, [])) or "없음 — 보강 필요")
-        if code not in used:
+        off = code in DHI_CODES or code == "PH_LOW"
+        c = info.cell(row=r, column=3, value=", ".join(used.get(code, [])) or ("없음 (지금 안 쓰는 기능: 검정성적·pH)" if off else "없음 — 보강 필요"))
+        if code not in used and not off:
             c.font, c.fill = Font(bold=True, color="C00000"), PatternFill("solid", fgColor="FCE4D6")
         r += 1
     info.column_dimensions["A"].width = 24

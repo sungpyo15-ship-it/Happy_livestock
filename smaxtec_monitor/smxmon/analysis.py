@@ -103,6 +103,7 @@ class FarmSummary:
     transition: Any = None   # transition.TransitionStats
     dhi: dict | None = None  # 검정성적 연결 (dhi.farm_dhi)
     history: Any = None      # history.FarmHistory (30·90일 누적, 12개월 월별)
+    rum_nofever: dict | None = None   # 반추 급감·체온 정상(사료·반추위 원인 의심) {n, animals, groups, fever}
     counts_72h: dict[str, int] = field(default_factory=dict)
 
     @property
@@ -123,6 +124,7 @@ class Analysis:
     transition_bench: dict[str, float] = field(default_factory=dict)
     trials: list[Any] = field(default_factory=list)
     show_dhi: bool = False                                          # 검정성적 화면 표시
+    show_ph: bool = False                                           # pH 볼루스 사용(국내 미사용)
     history_bench: dict[Any, Any] = field(default_factory=dict)   # {30: {구분: 100두당 중앙값}, 90: {...}}   # trials.TrialResult
 
 
@@ -226,6 +228,44 @@ STAGE_ADVICE = {
     "건유": "건유우 사료(조사료 품질·섭취량) 확인",
     "착유": "착유우 TMR(배합 변경·입자도·수분·선별채식)·급이 관리 확인",
 }
+
+
+def rum_nofever(ev, behaviour, as_of: datetime, herd: int | None, cfg: dict) -> dict | None:
+    """반추 급감 + 체온 정상 → 사료·반추위 원인(산증 등) 의심. pH 볼루스 없이 쓰는 선별 신호.
+
+    개체: 최근 window_hours 안 반추감소 알림 소 중 ±fever_hours 안 체온상승 알림 없음, 분만 calving_days 이내·발정 ±24h 제외.
+    그룹: 착유 그룹 반추 감소 판정 + 같은 기간 체온상승 소가 적음(목장 두수의 fever_pct% 이하).
+    """
+    import math
+    win = timedelta(hours=float(cfg.get("window_hours", 72)))
+    fev = timedelta(hours=float(cfg.get("fever_hours", 48)))
+    calv = timedelta(days=float(cfg.get("calving_days", 5)))
+    by: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    lab: dict[str, str] = {}
+    for t, r in ev:
+        by[r["animal_id"]][r["alert_type"]].append(t)
+        lab[r["animal_id"]] = r["animal_label"] or r["animal_id"]
+    hits = []
+    for aid, d in by.items():
+        drops = [t for t in d.get("RUMINATION_DROP", []) if as_of - win < t <= as_of]
+        if not drops:
+            continue
+        t = max(drops)
+        if any(abs(x - t) <= fev for x in d.get("TEMP_HIGH", [])):
+            continue
+        if any(t - calv <= x <= t + timedelta(hours=12) for x in d.get("CALVING", [])):
+            continue
+        if any(abs(x - t) <= timedelta(hours=24) for x in d.get("HEAT", [])):
+            continue
+        hits.append(lab[aid])
+    fever_n = sum(1 for d in by.values() if any(as_of - win < x <= as_of for x in d.get("TEMP_HIGH", [])))
+    fever_ok = fever_n <= max(1, math.floor((herd or 0) * float(cfg.get("fever_pct", 2)) / 100))
+    groups = [g.group_name for g in behaviour or [] if g.rum_flag and g.lactating and "데이터 불완전(판정 제외)" not in g.flags] \
+        if fever_ok else []
+    need = max(int(cfg.get("min_animals", 3)), math.ceil((herd or 0) * float(cfg.get("min_pct", 3)) / 100))
+    if len(hits) >= need or groups:
+        return {"n": len(hits), "animals": sorted(hits)[:12], "groups": groups, "fever": fever_n, "need": need}
+    return None
 
 
 def _rumination_stage_note(ev, cluster: ClusterSignal, W: timedelta) -> str:
@@ -471,6 +511,16 @@ def analyze(conn: sqlite3.Connection, as_of: datetime, mapper: AlertTypeMapper, 
                        if g.flags and g.flags != ["데이터 불완전(판정 제외)"]]
             if flagged:
                 s.reasons.append("행동[" + " / ".join(flagged[:3]) + "]")
+        rn = rules.get("rum_nofever", {})
+        if rn.get("enabled", True):
+            s.rum_nofever = rum_nofever(ev, s.behaviour, as_of, herd, rn)
+            if s.rum_nofever:
+                x = s.rum_nofever
+                s.score = round(s.score + pr.get("w_rum_nofever", 6), 1)
+                s.grade = ("긴급" if s.score >= pr["urgent"] else "우선" if s.score >= pr["high"]
+                           else "관찰" if s.score >= pr["watch"] else "정상")
+                s.reasons.append("반추 급감·체온 정상[" + ", ".join(
+                    ([f"{x['n']}두"] if x["n"] >= x["need"] else []) + x["groups"][:2]) + "]")
         s.counts_d0 = dict(s.counts_d0)
         summaries.append(s)
 
@@ -523,4 +573,4 @@ def analyze(conn: sqlite3.Connection, as_of: datetime, mapper: AlertTypeMapper, 
     runs = [dict(r) for r in conn.execute(
         "SELECT * FROM collection_runs ORDER BY run_id DESC LIMIT 30").fetchall()]
     return Analysis(as_of, summaries, clusters, recent, long_rows, runs, hist,
-                    [g for f in summaries for g in f.behaviour], tbench, history_bench=hbench, show_dhi=show_dhi)
+                    [g for f in summaries for g in f.behaviour], tbench, history_bench=hbench, show_dhi=show_dhi, show_ph=ph_on)

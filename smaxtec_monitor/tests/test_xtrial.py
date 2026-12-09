@@ -340,3 +340,28 @@ def test_pick_temp_without_drink_variant():
     from smxmon.xtrial.fetch import pick
     assert pick(["temp", "temp_without_drink_cycles_mean", "rum_index"])["temp"] == "temp_without_drink_cycles_mean"
     assert pick(["temp", "rum_index"])["temp"] == "temp"
+
+
+def test_rum_nofever_signal():
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace as NS
+    from smxmon.analysis import rum_nofever
+    from smxmon import actions
+    now = datetime(2026, 12, 8, 12)
+    ev = []
+    def a(aid, typ, h):
+        ev.append((now - timedelta(hours=h), {"animal_id": aid, "animal_label": aid, "alert_type": typ}))
+    for i in range(4):
+        a(f"n{i}", "RUMINATION_DROP", 10 + i)            # 체온 정상 반추 감소 4두
+    a("f1", "RUMINATION_DROP", 5); a("f1", "TEMP_HIGH", 20)   # 발열 동반 → 제외
+    a("c1", "RUMINATION_DROP", 5); a("c1", "CALVING", 40)     # 분만 직후 → 제외
+    a("h1", "RUMINATION_DROP", 5); a("h1", "HEAT", 8)         # 발정 → 제외
+    r = rum_nofever(ev, [], now, 100, {})
+    assert r and r["n"] == 4 and set(r["animals"]) == {"n0", "n1", "n2", "n3"}
+    assert rum_nofever(ev[:2], [], now, 100, {}) is None
+    g = NS(group_name="착유1군", rum_flag=True, lactating=True, flags=["반추 -40분"])
+    assert rum_nofever([], [g], now, 100, {})["groups"] == ["착유1군"]
+    s = NS(counts_72h={}, counts_d0={}, cluster=None, behaviour=[], rum_nofever=r, dhi=None, last_ok_at=now)
+    assert "rum_nofever" in actions.farm_guides(s)
+    ids = {x["id"] for x in actions.visible_guides(False, False)}
+    assert "rum_nofever" in ids and "sara" not in ids and not any("PH_LOW" in x["when"] for x in actions.visible_guides(False, False))
