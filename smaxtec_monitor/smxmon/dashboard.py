@@ -133,7 +133,7 @@ ul.hl{margin:0;padding-left:20px}ul.hl li{margin:5px 0;font-size:16px}
 .tbl th{color:var(--ink);font-weight:700;font-size:13px;background:var(--th);position:sticky;top:0}
 .tbl tr:last-child td{border-bottom:0}
 .td{display:flex;gap:8px;align-items:flex-start;margin-top:9px;font-size:15px}.td .tl{flex:none;width:62px;color:var(--sub);font-size:13px;font-weight:700;padding-top:2px}
-.td .chip{margin:0 3px 3px 0;display:inline-block}
+.td .chip{margin:0 3px 3px 0;display:inline-block}.tcs{flex:1;min-width:0}
 .af .afl{font-size:13px;font-weight:700;color:var(--sub);margin:10px 0 3px}.af .afl:first-child{margin-top:0}
 button.ch,a.ch{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:600;cursor:pointer;margin:2px 2px 0 0;display:inline-block}
 button.ch.on{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -162,6 +162,25 @@ background:var(--card);color:var(--ink);font-size:15px;font-family:inherit}
 .empty{color:var(--sub);text-align:center;padding:30px 0;font-size:15px}
 .placeholder{color:var(--sub);text-align:center;padding:80px 0;font-size:16px}
 .note{color:var(--sub);font-size:13.5px;margin:8px 2px;line-height:1.5}
+/* 메뉴: PC 위쪽 탭 4개, 휴대폰 아래쪽 고정 메뉴 */
+.tabs .nb{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--urgent);color:#fff;font-size:12px;line-height:20px;text-align:center}
+.subnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.subnav::-webkit-scrollbar{display:none}
+.subnav button{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 15px;font-size:15px;font-weight:700;cursor:pointer}
+.subnav button.on{background:var(--navy);border-color:var(--navy);color:#fff}.subnav b{color:var(--urgent)}.subnav button.on b{color:#ffd0d0}
+a.mlink{display:block;text-decoration:none;color:inherit;border-left-color:var(--accent);padding:18px}
+.bnav{display:none}
+@media (max-width:900px){
+ header .tabs{display:none}header{padding-bottom:10px}
+ .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);
+  padding:4px 4px max(4px,env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.08)}
+ .bnav button{flex:1;position:relative;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 4px;font-size:12.5px;font-weight:700;cursor:pointer}
+ .bnav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+ .bnav circle{fill:currentColor;stroke:none}
+ .bnav button.on{color:var(--navy)}
+ .bnav i{position:absolute;top:2px;left:calc(50% + 8px);font-style:normal;min-width:18px;padding:0 5px;border-radius:999px;background:var(--urgent);color:#fff;font-size:11px;line-height:18px}
+ main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .split aside{top:auto}
+}
 /* 자세히 보기: 접힘 칸(닫힌 칸은 타일처럼 2~3열, 연 칸은 전체 폭) */
 h2.more{margin-top:30px}
 .sd{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
@@ -189,8 +208,18 @@ details.sec[open]>summary{border-bottom:1px solid var(--line)}
 <header><div class="top"><h1>smaXtec 목장 모니터</h1><div class="asof">기준 __ASOF__ · 최근 24시간<!--CLOUD_NAV--></div></div>
 <nav class="tabs" id="tabs"></nav></header>
 <main id="app"></main>
+<nav class="bnav" id="bnav"></nav>
 <script>
 const D = __DATA__;
+/* 메뉴 = 4개(오늘·목장·분석·더보기). 분석 안에서 7가지 표를 칩으로 고름. 휴대폰은 아래쪽 고정 메뉴 */
+const ICON = {
+ today:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+ farm:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.4"/><circle cx="3.5" cy="12" r="1.4"/><circle cx="3.5" cy="18" r="1.4"/>',
+ ana:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+ more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const ANA = [["sum","요약표"],["trend","7일 추세"],["hist","누적·월별"],["tr","전환기"],["beh","그룹 행동"],["clu","집단신호"],["trial","투입 비교"]];
+const NAV = [["today","오늘"],["farm","목장"],["ana","분석"],...(window.SMX_CLOUD?[["more","더보기"]]:[])];
+const navOf = t => ANA.some(a=>a[0]==t) ? "ana" : t;
 const TABS = [["today","오늘 할 일"],["sum","요약표"],["farm","목장별"],["trend","7일추세"],["hist","누적·월별"],["tr","전환기"],["trial","투입비교"],["beh","그룹행동"],["clu","집단신호"]];
 const KPI = Object.keys(D.kpiLabels);
 const $ = s => document.querySelector(s);
@@ -217,7 +246,7 @@ const st = Object.assign({ tab:"sum", grade:"전체", q:"", cat:"건강 전체",
                          store.get("ui") || {});
 st.q = "";
 if(!location.hash) st.tab = "today";   // 앱을 열면 항상 '오늘 할 일'부터
-const save = () => store.set("ui", {tab:st.tab, grade:st.grade, cat:st.cat, behAll:st.behAll, hcat:st.hcat, hunit:st.hunit});
+const save = () => store.set("ui", {tab:st.tab, lastAna:st.lastAna, grade:st.grade, cat:st.cat, behAll:st.behAll, hcat:st.hcat, hunit:st.hunit});
 const heat = (v, mx) => v ? `background:rgba(var(--heat),${Math.min(.85, .12 + .73*v/Math.max(1,mx))})` : "";
 // 검색창: 검색창 자체는 절대 다시 만들지 않고 그 아래 목록(#qlist)만 바꿈
 //  → 휴대폰 한글 키보드(조합 신호를 안 보내는 경우 포함)에서도 자음·모음이 끊기지 않음
@@ -495,7 +524,7 @@ function todayTab(){
     return `<div class="card g-${f.grade}" style="cursor:default">
      <div class="row"><div class="name">${i+1}. ${esc(f.name)}</div><span class="badge">${f.grade} ${f.score}점</span></div>
      <div class="meta">${esc(f.headline[0]||"")}${f.reasons.length?` · ${f.reasons.slice(0,2).map(esc).join(" · ")}`:""}</div>
-     <div class="td"><span class="tl">볼 개체</span>${cows.length?cows.map(c=>`<span class="chip"><b>${esc(c.label)}</b> ${esc(c.types)}</span>`).join(" "):'<span class="meta">특정 개체 없음(그룹·환경 신호)</span>'}</div>
+     <div class="td"><span class="tl">볼 개체</span>${cows.length?`<span class="tcs">${cows.map(c=>`<span class="chip"><b>${esc(c.label)}</b> ${esc(c.types)}</span>`).join(" ")}</span>`:'<span class="meta">특정 개체 없음(그룹·환경 신호)</span>'}</div>
      ${a?`<div class="td"><span class="tl">할 조치</span><span><b>${esc(a.title)}</b> — ${esc(a.text)}${a.check?`<br><small class="cn">먼저 확인: ${esc(a.check)}</small>`:""}</span></div>`:""}
      <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">
       <button type="button" class="ch" onclick="go('${f.id}')">목장 상세 ›</button>
@@ -882,22 +911,36 @@ function cluTab(){
    : `<div class="empty">집단신호 없음</div>`;
 }
 
+function anaBar(){
+  return `<div class="subnav">${ANA.map(([k,l])=>`<button class="${st.tab==k?'on':''}" onclick="setTab('${k}')">${l}${k=='clu'&&D.clusters?` <b>${D.clusters}</b>`:""}</button>`).join("")}</div>`;
+}
+function moreTab(){
+  const L = [["/heat","발정 모아보기","최근 48시간 발정 개체 · 그래프"],["/trial","비교시험","사료·첨가제 시험 등록·결과·엑셀/PPT"],
+             ["/account","계정·파일","리포트 받기 · 엑셀 올리기 · 알림 켜기 · 새로고침"],["/guide","사용법","처음 쓰는 분을 위한 설명"]];
+  return `<div class="cgrid">${L.map(([u,t,d])=>`<a class="card mlink" href="${u}"><div class="name">${t} ›</div><div class="meta">${d}</div></a>`).join("")}</div>`;
+}
 function viewHtml(){
   const m = location.hash.match(/f=([^&]+)/);
   if(st.tab=="farm") return farmTab(m ? decodeURIComponent(m[1]) : null);
+  if(st.tab=="more") return moreTab();
+  if(ANA.some(a=>a[0]==st.tab)) return anaBar() + qwrap({sum:sumTab, trend:trendTab, hist:histTab, tr:trTab, trial:trialTab, beh:behTab, clu:cluTab}[st.tab]())
+    + `<div class="foot">센서 알림·행동지표 기반 선별 자료(진단 아님) · 외부 공유 금지</div>`;
   const view = {today:todayTab, sum:sumTab, trend:trendTab, hist:histTab, tr:trTab, trial:trialTab, beh:behTab, clu:cluTab}[st.tab];
   return qwrap(view()) + `<div class="foot">센서 알림·행동지표 기반 선별 자료(진단 아님) · 외부 공유 금지</div>`;
 }
 function render(keepFocus){
   const m = location.hash.match(/f=([^&]+)/);
   if(m) st.tab = "farm";
-  $("#tabs").innerHTML = TABS.map(([k,l])=>`<button class="${st.tab==k?'on':''}" onclick="setTab('${k}')">${l}${k=='clu'&&D.clusters?` ${D.clusters}`:""}</button>`).join("");
+  const cur = navOf(st.tab), go2 = k => k=="ana" ? (ANA.some(a=>a[0]==st.lastAna)?st.lastAna:"sum") : k;
+  const badge = k => k=="today" ? D.farms.filter(f=>f.grade=="긴급"||f.grade=="우선").length : 0;
+  $("#tabs").innerHTML = NAV.map(([k,l])=>`<button class="${cur==k?'on':''}" onclick="setTab('${go2(k)}')">${l}${badge(k)?` <span class="nb">${badge(k)}</span>`:""}</button>`).join("");
+  $("#bnav").innerHTML = NAV.map(([k,l])=>`<button class="${cur==k?'on':''}" onclick="setTab('${go2(k)}')"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span>${badge(k)?`<i>${badge(k)}</i>`:""}</button>`).join("");
   const pos = keepFocus ? document.activeElement?.selectionStart : null;
   $("#app").innerHTML = viewHtml();
   if(keepFocus){ const i=$("input[type=search]"); if(i){ i.focus(); i.setSelectionRange(pos,pos); } }
   else if(m && window.innerWidth<=900) window.scrollTo(0,0);
 }
-function setTab(k){ st.tab=k; st.sortK=null; save(); if(location.hash) history.replaceState(null,"",location.pathname); render(); }
+function setTab(k){ st.tab=k; if(ANA.some(a=>a[0]==k)) st.lastAna=k; st.sortK=null; save(); window.scrollTo(0,0); if(location.hash) history.replaceState(null,"",location.pathname); render(); }
 window.addEventListener("hashchange", () => render());
 loadCT();      // PC 는 바로, 클라우드는 받아온 뒤 다시 그림
 loadSent();

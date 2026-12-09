@@ -283,8 +283,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
         user, csrf = need_login()
         f = store.user_dir(user.uid) / "reports" / "smaxtec_app.html"
         if f.exists():
-            nav = (' · <a href="/heat" style="color:#fff">발정</a> · <a href="/trial" style="color:#fff">시험</a> · <a href="/account" style="color:#fff">계정</a>'
-                   ' · <a href="/guide" style="color:#fff">사용법</a>')
+            nav = ' · <a href="/account" style="color:#fff">계정</a>'   # 발정·시험·사용법은 앱 메뉴 '더보기'로
             if user.status in ("running", "pending"):
                 nav += " · 갱신 중"
             elif user.status == "login_failed":
