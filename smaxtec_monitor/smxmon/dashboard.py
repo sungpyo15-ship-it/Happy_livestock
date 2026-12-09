@@ -162,6 +162,25 @@ background:var(--card);color:var(--ink);font-size:15px;font-family:inherit}
 .empty{color:var(--sub);text-align:center;padding:30px 0;font-size:15px}
 .placeholder{color:var(--sub);text-align:center;padding:80px 0;font-size:16px}
 .note{color:var(--sub);font-size:13.5px;margin:8px 2px;line-height:1.5}
+/* 자세히 보기: 접힘 칸(닫힌 칸은 타일처럼 2~3열, 연 칸은 전체 폭) */
+h2.more{margin-top:30px}
+.sd{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+@media (min-width:760px){.sd{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1500px){.sd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+details.sec{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);min-width:0}
+details.sec[open]{grid-column:1/-1;border-color:var(--accent)}
+details.sec>summary{list-style:none;cursor:pointer;padding:13px 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary b{font-size:16.5px;font-weight:800;color:var(--navy)}
+details.sec>summary:before{content:"▸";color:var(--sub);margin-right:2px}details.sec[open]>summary:before{content:"▾"}
+details.sec .hint{font-size:14px;color:var(--sub)}
+details.sec[open]>summary{border-bottom:1px solid var(--line)}
+.sb{padding:12px 14px 14px}.sb>h2:first-child{margin-top:4px}
+.recs{display:grid;gap:8px;margin-top:10px}
+.rec{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rec.due{border-left:5px solid var(--urgent)}
+.rh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.rh b{font-size:15.5px}.rt{flex:1 1 160px;font-weight:600;min-width:0}
+.rx{border:0;background:none;color:var(--sub);font-size:20px;line-height:1;cursor:pointer;padding:0 4px;margin-left:auto}
+.ra{margin:4px 0 6px;font-size:15px}.recs{margin-top:4px}details.add>summary{color:var(--navy)}.rr{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.rr .ch{margin:0}.rn{font-size:13px;margin-left:4px}
 @media (max-width:600px){html,body{font-size:15.5px}main{padding:12px 14px 40px}header{padding-left:14px;padding-right:14px}
 .big{font-size:22px}h2{font-size:17px}.tbl{font-size:14px}.tbl th,.tbl td{padding:7px 7px}.fhead{padding:12px 14px}
 .cgrid{grid-template-columns:minmax(0,1fr)}}
@@ -269,51 +288,72 @@ function farmTab(id){
   return `<div class="split ${id?'has-detail':''}"><aside>${farmList(id)}</aside>
   <section>${id ? detail(id) : `<div class="placeholder">왼쪽에서 목장을 선택하세요</div>`}</section></div>`;
 }
+/* 목장 상세: 첫 화면 = 판단에 꼭 필요한 4칸, 나머지는 제목만 보이는 접힘 칸(연 칸은 기억) */
+let SO = {}; try{ SO = JSON.parse(localStorage.getItem("smx-sec")||"{}"); }catch(e){}
+function secT(el){ const k=el.dataset.k; if(!!SO[k]===el.open) return; SO[k]=el.open; try{ localStorage.setItem("smx-sec", JSON.stringify(SO)); }catch(e){} }
+function secOpen(k){ SO[k]=true; try{ localStorage.setItem("smx-sec", JSON.stringify(SO)); }catch(e){} }
+const splitH2 = h => { const m=(h||"").match(/^\s*<h2>([\s\S]*?)<\/h2>/); if(!m) return {hint:"", body:h||""};
+  const sm=m[1].match(/<small[^>]*>([\s\S]*?)<\/small>/); return {hint: sm?sm[1]:"", body:h.slice(m[0].length)}; };
 function detail(id){
   const f = D.farms.find(x => x.id == id); if(!f) return `<div class="empty">목장을 찾을 수 없음</div>`;
   const ck = store.get(`ck:${f.id}:${day}`) || {}, memo = store.get(`memo:${f.id}`) || "";
   const cats = Object.keys(f.trend_types), mxT = Math.max(1,...cats.filter(c=>c!="건강 전체").flatMap(c=>f.trend_types[c]));
-  const B = (title, body, cls="") => `<section class="blk ${cls}">${title?`<h2>${title}</h2>`:""}${body}</section>`;
-  const W = html => html ? `<section class="blk wide">${html}</section>` : "";
+  const B = (title, body, cls="") => `<section class="blk ${cls}"><h2>${title}</h2>${body}</section>`;
+  const S = (k, title, hint, body) => `<details class="sec" data-k="${k}"${SO[k]?" open":""} ontoggle="secT(this)" id="sec-${k}">
+    <summary><b>${title}</b>${hint?`<span class="hint">${hint}</span>`:""}</summary><div class="sb">${body}</div></details>`;
   const trials = D.trials.filter(t=>t.farm_id==f.id);
+  const gids = f.guides||[], acts = actsOf(f.id), pend = acts.filter(needResult).length;
+  const ANI = 6, hot = f.counts.filter(c=>c.n24);
+  const gflag = f.groups.filter(g=>g.flags.length && !g.flags.includes("데이터 불완전(판정 제외)"));
+  const hs = splitH2(histSection(f)), ts = splitH2(trSection(f)), ds = D.showDhi ? splitH2(dhiSection(f)) : null;
+  const aniRows = xs => xs.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td><b>${a.n}</b></td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("");
+  const aniHead = `<tr><th class="l">개체</th><th>알림</th><th class="l">알림 종류</th><th>마지막</th></tr>`;
   return `<button class="back" onclick="location.hash='';">‹ 목록</button>
   <div class="fhead g-${f.grade}"><div><div class="big">${esc(f.name)}</div>
   <div class="meta">센서 ${f.herd??"-"}두 · 마지막 수집 ${f.last_ok??"없음"}${f.stale?" · <b class='neg'>⚠데이터 지연</b>":""}</div></div>
   <span class="badge lg">${f.grade} · ${f.score}점</span></div>
   <div class="dg">
-  ${B("1. 핵심 요약", `<div class="box"><ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`)}
-  ${B("2. 알림 현황 <small>두수 · 24시간 (72시간)</small>", `<div class="kpis">${f.counts.map(c=>`<div class="kpi${c.n24?' hot':''}"><span>${esc(c.label)}</span><b>${c.n24}</b><small>72h ${c.n72}</small></div>`).join("")}</div>
-  <div class="note">건강알림 24h <b>${f.health_d0}두</b> (${f.health_events}건) · 전일 ${f.health_d1}두 · 7일평균 ${f.health_7d??"-"}두${f.surge?" · <b class='neg'>급증</b>":""}</div>`)}
-  ${B(`3. 조치 가이드 <small>지금 해당 신호 ${(f.guides||[]).length}개</small>`, guideSection(f.guides||[]))}
-  ${B("4. 확인할 개체 <small>최근 72시간</small>", f.animals.length?`<div class="scroll" style="max-height:420px;overflow:auto"><table class="tbl"><tr><th class="l">개체</th><th>상태</th><th>알림수</th><th class="l">알림 종류</th><th>마지막</th></tr>
-  ${f.animals.map(a=>`<tr><td class="l"><b>${esc(a.label)}</b></td><td>${esc(a.status||"-")}</td><td><b>${a.n}</b></td><td class="wrap">${esc(a.types)}</td><td>${a.last}</td></tr>`).join("")}</table></div>`
-  :`<div class="empty">해당 개체 없음</div>`)}
-  ${B("5. 7일 추세 <small>종류별 두수</small>", `<div class="scroll"><table class="tbl"><tr><th class="l">구분</th>${D.dates.map(d=>`<th>${d}</th>`).join("")}<th>7일 두수</th></tr>
-  ${cats.map(c=>`<tr class="${c=='건강 전체'?'tot':''}"><td class="l">${esc(c)}</td>${f.trend_types[c].map(v=>`<td style="${c=='건강 전체'?'':heat(v,mxT)}">${v||""}</td>`).join("")}
-   <td><b>${f.trend_total[c]}</b></td></tr>`).join("")}</table></div>
-  <div class="box" style="margin-top:8px">${bars(f.trend)}<div class="note">막대 = 건강알림 두수(일별, 같은 개체 반복은 1두)</div></div>`, "wide")}
-  ${f.cluster?B("집단신호 <small>의심 — 진단 아님</small>", `<div class="box warn"><b>${f.cluster.n}두</b> · ${f.cluster.from} ~ ${f.cluster.to}<br>${esc(f.cluster.text)}
-    <div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")}</div></div>`, "wide"):""}
-  ${B("6. 그룹 행동", (f.groups.length?`<div class="scroll"><table class="tbl"><tr><th class="l">그룹</th><th>두수</th><th>반추(분)</th><th>7일평균</th><th>Δ반추</th><th>누운시간(h)</th><th>Δ누운시간</th><th>누워반추%</th><th class="l">판정</th></tr>
-  ${f.groups.map(g=>`<tr><td class="l"><b>${esc(g.name)}</b></td><td>${g.n??""}</td><td><b>${g.rum??"-"}</b></td><td>${g.rum7??"-"}</td>
-  <td class="${g.drum<0?'neg':''}">${sgn(g.drum)}</td><td>${g.lying_h??"-"}</td><td>${sgn(g.dlying)}</td><td>${g.share??"-"}</td>
-  <td class="wrap flag">${g.flags.map(esc).join(", ")}</td></tr>`).join("")}
-  </table></div>${D.bench?`<div class="note">비교 기준(담당목장 착유그룹 ${D.bench.n}개 중앙값): 반추 ${Math.round(D.bench.rum)}분 · 누운 시간 ${D.bench.lying_h}h · 누워반추 ${Math.round(D.bench.rum_lying_share)}%</div>`:""}`
-  :`<div class="empty">행동 데이터 없음</div>`)+
-  (CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""), "wide")}
-  ${B(`7. 최근 24시간 알림 <small>${f.alerts24.length}건</small>`, f.alerts24.length?`<div class="scroll" style="max-height:360px;overflow:auto"><table class="tbl"><tr><th>발생</th><th class="l">개체</th><th class="l">알림</th><th>상태</th><th>코드</th></tr>
-  ${f.alerts24.map(a=>`<tr><td>${a.t}</td><td class="l"><b>${esc(a.animal)}</b></td><td class="l">${esc(a.type)}</td><td>${esc(a.status)}</td><td style="color:var(--sub)">${esc(a.raw)}</td></tr>`).join("")}</table></div>`
-  :`<div class="empty">없음</div>`)}
-  ${B("8. 현장 점검 체크리스트", `<div class="box">${f.checklist.map((c,i)=>`<label class="ck"><input type="checkbox" ${ck[i]?"checked":""}
-   onchange="tick('${f.id}',${i},this.checked)"><div><b>${esc(c.topic)}</b><span>${esc(c.text)}</span></div></label>`).join("")}</div>`)}
-  ${W(histSection(f))}
-  ${W(trSection(f))}
-  ${D.showDhi?W(dhiSection(f)):""}
-  ${trials.length?B("투입 전후 비교", trials.map(trialCard).join(""), "wide"):""}
-  ${B("9. 담당자·조치·결과 기록", ctSection(f)+actSection(f))}
-  ${B("자유 메모", `<textarea placeholder="농장주 의견·조치·다음 방문 (${CLOUD?"휴대폰·PC 모두에 자동 저장":"이 기기에만 저장"})" oninput="store.set('memo:${f.id}',this.value)">${esc(memo)}</textarea>
-  <div class="note" id="syncst">${CLOUD?"휴대폰·PC 모두에 자동 저장됩니다":"이 기기에만 저장됩니다"}</div>`)}
+  ${B("핵심 요약", `<div class="box"><ul class="hl">${f.headline.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`)}
+  ${B("알림 현황 <small>24시간 두수</small>", `<div class="kpis">${(hot.length?hot:f.counts.slice(0,4)).map(c=>`<div class="kpi${c.n24?' hot':''}"><span>${esc(c.label)}</span><b>${c.n24}</b><small>72h ${c.n72}</small></div>`).join("")}</div>
+  <div class="note">건강알림 24h <b>${f.health_d0}두</b> · 전일 ${f.health_d1}두 · 7일평균 ${f.health_7d??"-"}두${f.surge?" · <b class='neg'>급증</b>":""}${hot.length<f.counts.length?` · 0두 항목 ${f.counts.length-hot.length}개 숨김`:""}</div>`)}
+  ${B(`지금 할 조치 <small>해당 신호 ${gids.length}개</small>`, gids.length
+     ? gids.slice(0,3).map(id=>guideBox(id)).join("") + (gids.length>3?`<details class="gd"><summary style="color:var(--sub)">신호 ${gids.length-3}개 더 보기</summary><div class="gs">${gids.slice(3).map(id=>guideBox(id)).join("")}</div></details>`:"")
+     : `<div class="box empty" style="padding:16px 0">지금 해당하는 신호 없음</div>`)}
+  ${B(`확인할 개체 <small>72시간 · ${f.animals.length}두</small>`, f.animals.length?`<div class="scroll"><table class="tbl">${aniHead}${aniRows(f.animals.slice(0,ANI))}</table></div>
+     ${f.animals.length>ANI?`<details class="gd" style="margin-top:8px"><summary style="color:var(--sub)">나머지 ${f.animals.length-ANI}두 보기</summary><div class="scroll" style="border:0">
+     <table class="tbl">${aniRows(f.animals.slice(ANI))}</table></div></details>`:""}`
+     :`<div class="box empty" style="padding:16px 0">해당 개체 없음</div>`)}
   </div>
+  <h2 class="more">자세히 보기 <small>눌러서 펼치기 · 펼친 칸은 다음에도 열려 있음</small></h2>
+  <div class="sd">
+  ${S("act", "담당자·조치 기록", `${ctOf(f.id).length?`담당자 ${ctOf(f.id).length}명`:"담당자 미등록"} · 기록 ${acts.length}건${pend?` · <b class="neg">결과 입력 ${pend}건</b>`:""}`, ctSection(f)+actSection(f))}
+  ${S("trend", "7일 추세", `7일 건강알림 ${f.trend_total["건강 전체"]??"-"}두`, `<div class="scroll"><table class="tbl"><tr><th class="l">구분</th>${D.dates.map(d=>`<th>${d}</th>`).join("")}<th>7일 두수</th></tr>
+    ${cats.map(c=>`<tr class="${c=='건강 전체'?'tot':''}"><td class="l">${esc(c)}</td>${f.trend_types[c].map(v=>`<td style="${c=='건강 전체'?'':heat(v,mxT)}">${v||""}</td>`).join("")}
+     <td><b>${f.trend_total[c]}</b></td></tr>`).join("")}</table></div>
+    <div class="box" style="margin-top:8px">${bars(f.trend)}<div class="note">막대 = 건강알림 두수(일별, 같은 개체 반복은 1두)</div></div>`)}
+  ${S("beh", "그룹 행동·우군 그래프", gflag.length?`<b class="neg">이상 ${gflag.length}그룹</b>`:`${f.groups.length}그룹 · 이상 없음`,
+    (f.groups.length?`<div class="scroll"><table class="tbl"><tr><th class="l">그룹</th><th>두수</th><th>반추(분)</th><th>7일평균</th><th>Δ반추</th><th>누운시간(h)</th><th>Δ누운</th><th>누워반추%</th><th class="l">판정</th></tr>
+    ${f.groups.map(g=>`<tr><td class="l"><b>${esc(g.name)}</b></td><td>${g.n??""}</td><td><b>${g.rum??"-"}</b></td><td>${g.rum7??"-"}</td>
+    <td class="${g.drum<0?'neg':''}">${sgn(g.drum)}</td><td>${g.lying_h??"-"}</td><td>${sgn(g.dlying)}</td><td>${g.share??"-"}</td>
+    <td class="wrap flag">${g.flags.map(esc).join(", ")}</td></tr>`).join("")}
+    </table></div>${D.bench?`<div class="note">비교 기준(담당목장 착유그룹 ${D.bench.n}개 중앙값): 반추 ${Math.round(D.bench.rum)}분 · 누운 시간 ${D.bench.lying_h}h · 누워반추 ${Math.round(D.bench.rum_lying_share)}%</div>`:""}`
+    :`<div class="empty">행동 데이터 없음</div>`)+
+    (CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""))}
+  ${f.cluster?S("clu", "집단신호", `<b class="neg">${f.cluster.n}두</b> · ${f.cluster.from} ~ ${f.cluster.to}`, `<div class="box warn">${esc(f.cluster.text)}
+    <div class="meta">개체: ${f.cluster.animals.map(esc).join(", ")} · 의심 신호(진단 아님)</div></div>`):""}
+  ${S("a24", "최근 24시간 알림", `${f.alerts24.length}건`, f.alerts24.length?`<div class="scroll" style="max-height:420px;overflow:auto"><table class="tbl"><tr><th>발생</th><th class="l">개체</th><th class="l">알림</th><th>상태</th></tr>
+    ${f.alerts24.map(a=>`<tr><td>${a.t}</td><td class="l"><b>${esc(a.animal)}</b></td><td class="l">${esc(a.type)}</td><td>${esc(a.status)}</td></tr>`).join("")}</table></div>`
+    :`<div class="empty">없음</div>`)}
+  ${S("ck", "현장 점검 체크리스트", `${f.checklist.length}항목 · 오늘 ${Object.values(ck).filter(Boolean).length}개 확인`, `<div class="box">${f.checklist.map((c,i)=>`<label class="ck"><input type="checkbox" ${ck[i]?"checked":""}
+    onchange="tick('${f.id}',${i},this.checked)"><div><b>${esc(c.topic)}</b><span>${esc(c.text)}</span></div></label>`).join("")}</div>`)}
+  ${f.hist?S("hist", "누적·월별 알림", hs.hint, hs.body):""}
+  ${f.transition?S("tr", "전환기 성적", ts.hint, ts.body):""}
+  ${ds?S("dhi", "검정성적·경제성", ds.hint, ds.body):""}
+  ${trials.length?S("trial", "투입 전후 비교", `${trials.length}건`, trials.map(trialCard).join("")):""}
+  ${S("memo", "자유 메모", memo?esc(memo.slice(0,30))+(memo.length>30?"…":""):"없음", `<textarea placeholder="농장주 의견·조치·다음 방문 (${CLOUD?"휴대폰·PC 모두에 자동 저장":"이 기기에만 저장"})" oninput="store.set('memo:${f.id}',this.value)">${esc(memo)}</textarea>
+    <div class="note" id="syncst">${CLOUD?"휴대폰·PC 모두에 자동 저장됩니다":"이 기기에만 저장됩니다"}</div>`)}
+  </div>
+  <details class="gd" style="margin-top:14px"><summary style="color:var(--sub);font-weight:600">조치 가이드 전체·엑셀</summary><div class="gs">${guideSection([])}</div></details>
   <div class="foot">센서 알림·행동지표 기반 선별 자료(진단 아님) · 목장 데이터 외부 공유 금지</div>`;
 }
 const GD = Object.fromEntries((D.guides||[]).map(g=>[g.id,g]));
@@ -325,8 +365,8 @@ function guideBox(id, open){ const g=GD[id]; if(!g) return "";
   ${(g.ref||[]).length?`<div class="gref"><b>근거</b> ${g.ref.map(esc).join(" · ")}</div>`:""}</div></details>`; }
 function guideSection(ids){
   const rest = (D.guides||[]).filter(g=>!ids.includes(g.id));
-  return `${ids.length?ids.map(id=>guideBox(id)).join(""):`<div class="empty">지금 해당하는 신호 없음</div>`}
-  ${rest.length?`<details class="gd"><summary style="color:var(--sub)">다른 알림 조치 가이드 보기 (${rest.length})</summary><div class="gs">${rest.map(g=>guideBox(g.id)).join("")}</div></details>`:""}
+  return `${ids.length?ids.map(id=>guideBox(id)).join(""):rest.map(g=>guideBox(g.id)).join("")}
+  ${ids.length&&rest.length?`<details class="gd"><summary style="color:var(--sub)">다른 알림 조치 가이드 보기 (${rest.length})</summary><div class="gs">${rest.map(g=>guideBox(g.id)).join("")}</div></details>`:""}
   ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:6px"><a class="ch" href="/admin/guides.xlsx" style="text-decoration:none">조치 가이드 엑셀 받기</a><span class="note" style="margin:0 0 0 6px">고친 엑셀은 관리자가 계정 → '조치 가이드 편집'에서 올림</span></div>`:""}
   <div class="note">센서 알림은 의심 신호(진단 아님) · [문헌] = 논문·공식 지침 근거, [관행] = 현장 경험 기준(목장마다 조정) · 약품 사용·치료는 반드시 수의사 진료·처방에 따름</div>`; }
 /* ───── 담당자(딜러·판매과장)·업무지시 문자 ───── */
@@ -408,7 +448,7 @@ function orderSection(){
   const keys = Object.keys(by);
   return `<h2>업무지시 보내기 — 긴급·우선 ${targets.length}곳</h2>
    ${keys.length?keys.map(k=>orderCard("o"+k, by[k].c, by[k].farms)).join(""):""}
-   ${none.length?`<div class="note">담당자 미등록: ${none.map(f=>`<a href="#f=${encodeURIComponent(f.id)}">${esc(f.name)}</a>`).join(", ")} — 목장 상세 '9. 담당자·조치·결과 기록'에서 등록${CLOUD?" (관리자는 계정 화면에서 엑셀로 한 번에)":""}</div>`:""}
+   ${none.length?`<div class="note">담당자 미등록: ${none.map(f=>`<a href="#f=${encodeURIComponent(f.id)}">${esc(f.name)}</a>`).join(", ")} — 목장 상세 '담당자·조치 기록'에서 등록${CLOUD?" (관리자는 계정 화면에서 엑셀로 한 번에)":""}</div>`:""}
    <div class="note">[문자 보내기]를 누르면 휴대폰 문자 앱이 받는 사람·내용이 채워진 채 열립니다. 확인 후 직접 전송하세요(PC에서는 '카카오톡용 복사'). 보낸 지시는 각 목장 조치 기록에 '업무지시'로 남고, 7일 뒤 완료 보고·미이행을 누릅니다.</div>`;
 }
 function ctSection(f){
@@ -443,7 +483,7 @@ function oneAction(f){
   if(g && g.act.length) return {title:g.title, text:g.act[0], check:g.check[0]||""};
   const c = f.checklist[0]; return c ? {title:c.topic, text:c.text, check:""} : null;
 }
-function goAct(id){ location.hash = "f=" + encodeURIComponent(id); setTimeout(()=>{ const e=[...document.querySelectorAll('h2')].find(x=>x.textContent.includes('9. 담당자')); if(e) window.scrollBy(0,e.getBoundingClientRect().top-100); }, 60); }
+function goAct(id){ secOpen("act"); location.hash = "f=" + encodeURIComponent(id); setTimeout(()=>{ const e=document.getElementById('sec-act'); if(e){ e.open=true; window.scrollBy(0,e.getBoundingClientRect().top-100); } }, 80); }
 function todayTab(){
   const vis = D.farms.filter(f=>f.grade=="긴급"||f.grade=="우선");
   const pick = [...vis, ...D.farms.filter(f=>f.grade=="관찰")].slice(0,3);
@@ -468,9 +508,9 @@ function todayTab(){
    ${pend.slice(0,8).map(x=>`<div class="box" style="margin-bottom:6px"><b>${esc(x.fname)}</b> · ${x.d.slice(5)} <small class="cn">(${daysAgo(x.d)}일 전)</small> · ${esc(x.target)}
     <div class="meta">${x.acts.map(esc).join(", ")}${x.memo?` — ${esc(x.memo)}`:""}</div>
     <div>${resSet(x).map(r=>chip(false,r,`actRes('${x.k}','${r}')`)).join("")}</div></div>`).join("")}
-    ${pend.length>8?`<div class="note">외 ${pend.length-8}건 — 각 목장 상세 '9. 조치·결과 기록'에서</div>`:""}</section>`:""}
+    ${pend.length>8?`<div class="note">외 ${pend.length-8}건 — 각 목장 상세 '담당자·조치 기록'에서</div>`:""}</section>`:""}
   </div>
-  <div class="note">순서 = 방문 우선순위 점수(긴급 → 우선 → 관찰) · 할 조치 = 지금 신호에 맞는 조치 가이드의 첫 항목(전체는 목장 상세 3번) · 센서 신호 기반(진단 아님)</div>`;
+  <div class="note">순서 = 방문 우선순위 점수(긴급 → 우선 → 관찰) · 할 조치 = 지금 신호에 맞는 조치 가이드의 첫 항목(전체는 목장 상세 '지금 할 조치') · 센서 신호 기반(진단 아님)</div>`;
 }
 
 /* ───── 조치·결과 기록 (act:<목장>:<id> 1건 = 1키, 기기 간 동기화) ───── */
@@ -504,22 +544,21 @@ function actSection(f){
   if(a.target && !targets.includes(a.target)) targets.push(a.target);
   const sigs = [...(f.guides||[]).map(g=>(GD[g]||{}).title).filter(Boolean), "정기 점검"];
   const list = actsOf(f.id);
-  return `<div class="box af">
+  return `${list.length?`<div class="recs">${list.map(x=>`<div class="rec${needResult(x)?' due':''}">
+    <div class="rh"><b>${x.d.slice(5).replace("-","/")}</b><small class="cn">${daysAgo(x.d)}일 전</small><span class="rt">${esc(x.target)}${x.sig?` · ${esc(x.sig)}`:""}</span>
+     <button type="button" class="rx" onclick="actDel('${x.k}')" title="지우기">×</button></div>
+    <div class="ra">${x.acts.map(esc).join(", ")}${x.memo?` <span class="cn">— ${esc(x.memo)}</span>`:""}</div>
+    <div class="rr">${resSet(x).map(r=>chip(x.res==r,r,`actRes('${x.k}','${r}')`)).join("")}
+     ${needResult(x)?'<b class="neg rn">결과 입력 필요</b>':x.res?`<small class="cn">${x.rd||""} 입력</small>`:""}</div></div>`).join("")}</div>`
+   :`<div class="note">아직 기록 없음 — 아래에서 대상·신호·조치를 골라 저장하면, 7일 뒤 결과(회복·치료·도태 등)를 누르라고 알려 줍니다.</div>`}
+  <details class="gd add"${AF[f.id]||!list.length?" open":""} style="margin-top:10px"><summary>+ 새 조치 기록</summary><div style="padding:0 8px 8px"><div class="box af">
    <div class="afl">대상</div><div class="chips">${targets.map(t=>chip(a.target==t,t,`afTog('${fid}','target',${esc(JSON.stringify(t))})`)).join("")}
      <input class="afi" placeholder="다른 개체번호" onchange="afTog('${fid}','target','개체:'+this.value)"></div>
    <div class="afl">관련 신호</div><div class="chips">${sigs.map(t=>chip(a.sig==t,t,`afTog('${fid}','sig',${esc(JSON.stringify(t))})`)).join("")}</div>
    <div class="afl">한 조치 (여러 개 선택)</div><div class="chips">${ACTS.map(t=>chip(a.acts.includes(t),t,`afTog('${fid}','acts',${esc(JSON.stringify(t))},true)`)).join("")}</div>
    <div class="row" style="gap:6px;margin-top:8px"><input type="date" class="afi" value="${a.d}" onchange="(AF['${fid}']||(AF['${fid}']={target:'목장 전체',sig:'',acts:[],memo:''})).d=this.value">
      <input class="afi" style="flex:1" placeholder="내용 (예: 조사료 볏짚→티모시, 2kg 증량)" value="${esc(a.memo)}" oninput="(AF['${fid}']||(AF['${fid}']={target:'목장 전체',sig:'',acts:[],memo:'',d:day})).memo=this.value">
-     <button type="button" class="ch on" onclick="afSave('${fid}')">저장</button></div></div>
-  ${list.length?`<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>날짜</th><th class="l">대상·신호</th><th class="l">조치</th><th class="l">결과</th><th></th></tr>
-   ${list.map(x=>`<tr><td>${x.d.slice(5)}<br><small class="cn">${daysAgo(x.d)}일 전</small></td>
-    <td class="l wrap">${esc(x.target)}${x.sig?`<br><small class="cn">${esc(x.sig)}</small>`:""}</td>
-    <td class="l wrap">${x.acts.map(esc).join(", ")}${x.memo?`<br><small class="cn">${esc(x.memo)}</small>`:""}</td>
-    <td class="l wrap">${resSet(x).map(r=>chip(x.res==r,r,`actRes('${x.k}','${r}')`)).join("")}
-      ${needResult(x)?'<br><b class="neg" style="font-size:12px">결과 입력 필요</b>':x.res?`<br><small class="cn">${x.rd||""} 입력</small>`:""}</td>
-    <td><button type="button" class="ch" onclick="actDel('${x.k}')" title="지우기">×</button></td></tr>`).join("")}</table></div>`
-   :`<div class="note">아직 기록 없음 — 위에서 대상·신호·조치를 골라 저장하면, 7일 뒤 결과(회복·치료·도태 등)를 누르라고 알려 줍니다.</div>`}
+     <button type="button" class="ch on" onclick="afSave('${fid}')">저장</button></div></div></div></details>
   ${CLOUD?`<div class="note">기록은 휴대폰·PC 모두에 저장 · 계정 → '조치 기록(엑셀)'에서 조치 전후 알림 변화와 함께 받기</div>`
     :`<div class="note"><a href="#" onclick="actCsv();return false">조치 기록 CSV 받기(전체 목장)</a></div>`}`;
 }
