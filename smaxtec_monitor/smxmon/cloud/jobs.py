@@ -73,6 +73,51 @@ def run_all(base: Settings, store: CloudStore, pause_sec: float = 5.0) -> dict[s
     return out
 
 
+def last_collect_time(db_path):
+    """마지막 정상 수집 끝난 시각(현지) — 화면만 다시 만들 때 '최근 24시간' 기준으로 씀."""
+    import sqlite3
+    from ..normalize import from_db_time
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        row = conn.execute("SELECT finished_at FROM collection_runs WHERE status IN ('ok','partial') AND finished_at IS NOT NULL "
+                           "ORDER BY run_id DESC LIMIT 1").fetchone()
+    except sqlite3.Error:
+        row = None
+    finally:
+        conn.close()
+    return from_db_time(row[0]) if row and row[0] else None
+
+
+def rebuild_user(base: Settings, store: CloudStore, uid: str) -> str:
+    """smaXtec 접속 없이 저장된 DB로 앱 화면·리포트만 다시 만듦 (코드·디자인·조치가이드 바뀐 뒤)."""
+    from ..outputs import generate
+    s = user_settings(base, store, uid)
+    if s is None or not s.db_path.exists():
+        return "skipped"
+    as_of = last_collect_time(s.db_path)
+    if as_of is None:
+        return "skipped"
+    with _run_lock:
+        setup_logging(s.log_dir, s.secrets())
+        try:
+            generate(s, as_of, overrides={})
+        except Exception:  # noqa: BLE001
+            log.exception("화면 다시 만들기 실패 %s", uid)
+            return "failed"
+    return "ok"
+
+
+def rebuild_all(base: Settings, store: CloudStore, echo=print) -> dict[str, int]:
+    out: dict[str, int] = {}
+    users = store.users()
+    for i, u in enumerate(users, 1):
+        t = time.time()
+        r = rebuild_user(base, store, u.uid)
+        out[r] = out.get(r, 0) + 1
+        echo(f"[{i}/{len(users)}] {u.username}: {dict(ok='완료', skipped='건너뜀(수집 기록 없음)', failed='실패')[r]} ({time.time() - t:.0f}초)")
+    return out
+
+
 class Runner:
     """웹 프로세스 안 백그라운드 작업 1줄 대기열 (첫 로그인·지금 새로고침·투입기록 업로드)."""
 

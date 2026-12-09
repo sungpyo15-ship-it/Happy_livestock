@@ -17,6 +17,15 @@ set -a; . /etc/smxmon/env; set +a
 exec nice -n 10 runuser -u smxmon -- /opt/smxmon/venv/bin/python -m smxmon.cloud validate "$@"
 SH
 chmod 755 /usr/local/bin/smxmon-validate
+cat > /usr/local/bin/smxmon-rebuild <<'SH'
+#!/usr/bin/env bash
+# 화면만 다시 만들기 — smaXtec 접속 없이 저장된 데이터로 모든 계정 앱 화면·리포트 재생성. 사용법: sudo smxmon-rebuild
+[ "$(id -u)" = 0 ] || { echo "sudo smxmon-rebuild 로 실행하세요"; exit 1; }
+cd /opt/smxmon/app/smaxtec_monitor
+set -a; . /etc/smxmon/env; set +a
+exec runuser -u smxmon -- /opt/smxmon/venv/bin/python -m smxmon.cloud rebuild
+SH
+chmod 755 /usr/local/bin/smxmon-rebuild
 cat > /usr/local/bin/smxmon-push-test <<'SH'
 #!/usr/bin/env bash
 # 알림 점검 — 등록된 모든 기기에 점검 알림을 보내고 기기별 결과 표시. 사용법: sudo smxmon-push-test

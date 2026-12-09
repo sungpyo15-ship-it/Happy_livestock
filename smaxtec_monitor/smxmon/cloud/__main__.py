@@ -3,6 +3,7 @@
   genkey            비밀번호 암호화 키 생성 (설치 시 1회)
   web               웹앱 실행 (waitress, 기본 127.0.0.1:8080 — 앞단 Caddy 가 HTTPS 처리)
   collect-all       모든 사용자 수집·리포트 (서버 타이머가 실행)
+  rebuild           smaXtec 접속 없이 저장된 데이터로 모든 사용자 화면·리포트만 다시 만듦 (업데이트 직후)
   allow 아이디 [메모]  팀원 허용 (관리자 화면에서도 가능)
   users             사용자·상태 목록
   dispatch --slot am|pm   자동 업무지시 알림 (서버 타이머가 08:00·14:00 실행)
@@ -51,6 +52,7 @@ def main(argv=None) -> int:
     w.add_argument("--port", type=int, default=8080)
     w.add_argument("--insecure-cookie", action="store_true", help="HTTPS 없이 시험할 때만")
     sub.add_parser("collect-all")
+    sub.add_parser("rebuild")
     a = sub.add_parser("allow")
     a.add_argument("username")
     a.add_argument("note", nargs="?", default="")
@@ -80,6 +82,10 @@ def main(argv=None) -> int:
     elif args.cmd == "collect-all":
         from .jobs import run_all
         print(run_all(base, store))
+    elif args.cmd == "rebuild":
+        from .jobs import rebuild_all
+        r = rebuild_all(base, store)
+        print(f"화면 다시 만들기 끝 — 완료 {r.get('ok', 0)} · 건너뜀 {r.get('skipped', 0)} · 실패 {r.get('failed', 0)}")
     elif args.cmd == "allow":
         store.allow(args.username, args.note)
         print("허용:", args.username.lower())

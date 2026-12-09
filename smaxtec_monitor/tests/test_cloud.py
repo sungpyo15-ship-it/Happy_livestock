@@ -352,3 +352,23 @@ def test_push_button_onclick_is_valid(env):
                 found.append(a)
     P().feed(c.get("/account").get_data(as_text=True))
     assert found and found[0]["onclick"] == "smxSub('/push/subscribe', {'X-CSRF': this.dataset.c})" and len(found[0]["data-c"]) > 10
+
+
+def test_rebuild_without_api(env):
+    """smxmon-rebuild: smaXtec 접속 없이 저장 DB로 화면만 다시 만듦 (마지막 수집 시각 기준)."""
+    from smxmon.cloud.jobs import rebuild_all
+    store, app = env
+    c = app.test_client()
+    c.post("/login", data={"username": USER, "password": "pw"})
+    u = _wait(store, USER)
+    assert u.status == "ok"
+    dash = store.user_dir(u.uid) / "reports" / "smaxtec_app.html"
+    dash = dash if dash.exists() else next((store.user_dir(u.uid) / "reports").glob("*.html"))
+    dash.write_text("old", encoding="utf-8")
+    dead = dataclasses.replace(load_settings(env_file=store.root / "none.env"), mode="api", api_base="http://127.0.0.1:9",
+                               api_token="", username="", password="", log_dir=store.root / "logs")
+    lines = []
+    r = rebuild_all(dead, store, echo=lines.append)
+    assert r.get("ok") == 1 and not r.get("failed")       # 수집 안 한 계정(ADMIN·OTHER)은 건너뜀
+    assert "old" != dash.read_text(encoding="utf-8") and "const D" in dash.read_text(encoding="utf-8")
+    assert any("완료" in x for x in lines)
