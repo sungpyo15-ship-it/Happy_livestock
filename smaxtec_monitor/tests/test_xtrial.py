@@ -33,7 +33,15 @@ class FakeAPI:
 
     def data_series(self, kind, ref, metrics, start, end, period, tz=None):
         self.calls.append((kind, ref, start.date(), end.date()))
-        assert period == "daily"
+        assert period in ("daily", "hourly")
+        if period == "hourly":                       # 우군 체온 시간별: 하루 평균 39.2 근처, 오후 최고 +0.9
+            import math
+            pts, d = [], start.date()
+            while d <= end.date():
+                for h in range(24):
+                    pts.append([f"{d}T{h:02d}:00:00+09:00", 39.2 + 0.9 * math.sin((h - 9) / 24 * 2 * math.pi)])
+                d += timedelta(days=1)
+            return [{"metric": metrics[0], "unit": "°C", "data": pts}]
         boost = ref in ("g1",) or ref.startswith("t")
         out = {m: [] for m in metrics}
         d = start.date()
@@ -96,7 +104,10 @@ def test_prepost_detects_rumination_and_messages(db, tmp_path):
     rum = next(m for m in r["metrics"] if m["key"] == "rum")
     assert 25 < rum["delta"] < 35 and rum["verdict"] == "개선(유의)" and rum["test"]["종료 후"] is not None
     temp = next(m for m in r["metrics"] if m["key"] == "temp")
-    assert temp["unit"] == "°C" and temp["verdict"] in ("차이 불분명", "증가 경향", "감소 경향")
+    assert temp["unit"] == "°C" and temp["verdict"] in ("차이 불분명", "증가 경향", "감소 경향", "증가(유의)", "감소(유의)")
+    assert abs(temp["test"]["투입"] - 39.2) < 0.05 and 40.0 < temp["peak"]["test"]["투입"]["mean"] < 40.2   # 시간별 → 하루 평균·최고
+    assert r["daily"][0]["test"]["temp_max"] > 40 and r["metric_names"]["groups"]["temp"] == "temp_without_drink_cycles"
+    assert any(c[0] == "groups" and c[1] == "g1" for c in api.calls)
     h = r["messages"][0]
     assert h["name"] == "건강 메시지 전체" and h["test"]["k"]["투입 전"] == 21 and h["verdict"].startswith("개선")
     assert r["daily"][0]["phase"] == "투입 전" and r["daily"][-1]["phase"] == "종료 후"

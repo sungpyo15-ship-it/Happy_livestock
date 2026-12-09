@@ -73,7 +73,8 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
     """일평균 꺾은선 — 시험(남색)·대조(회색), 구간 음영(적응·투입·종료 후)."""
     daily = r["daily"]
     n = len(daily)
-    vals = [d[a["key"]].get(key) for d in daily for a in r["arms"]]
+    extra = [a for a in r["arms"] if key == "temp" and any(d[a["key"]].get("temp_max") is not None for d in daily)]
+    vals = [d[a["key"]].get(key) for d in daily for a in r["arms"]] + [d[a["key"]].get("temp_max") for d in daily for a in extra]
     vals = [v for v in vals if v is not None]
     if n < 2 or not vals:
         return ""
@@ -85,8 +86,9 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
     Y = lambda v: T + (mx - v) / (mx - mn) * (H - T - B)  # noqa: E731
     k = 2 if key == "temp" else 0 if mx > 100 else 1
     tip = {"d": [d["date"][5:].replace("-", "/") for d in daily], "ph": [d["phase"] for d in daily],
-           "s": [[None if d[a["key"]].get(key) is None else round(d[a["key"]][key], k) for d in daily] for a in r["arms"]],
-           "lab": [a["label"] for a in r["arms"]], "L": L, "R": R, "W": W, "T": T, "B": B, "H": H}
+           "s": [[None if d[a["key"]].get(key) is None else round(d[a["key"]][key], k) for d in daily] for a in r["arms"]]
+           + [[None if d[a["key"]].get("temp_max") is None else round(d[a["key"]]["temp_max"], 2) for d in daily] for a in extra],
+           "lab": [a["label"] + (" 평균" if extra else "") for a in r["arms"]] + [f"{a['label']} 하루 최고" for a in extra], "L": L, "R": R, "W": W, "T": T, "B": B, "H": H}
     out = [f"<div class='xcw' style='position:relative'><svg class='xc' data-tip='{e(json.dumps(tip, ensure_ascii=False))}' "
            f"viewBox='0 0 {W} {H}' width='100%' style='display:block;touch-action:pan-y' role='img'>"]
     i = 0
@@ -99,6 +101,16 @@ def svg_chart(r: dict[str, Any], key: str) -> str:
             x0, x1 = X(i) - (W - L - R) / (n - 1) / 2, X(j) + (W - L - R) / (n - 1) / 2
             out.append(f"<rect x='{max(L, x0):.1f}' y='{T}' width='{min(W - R, x1) - max(L, x0):.1f}' height='{H - T - B}' fill='{PH_COL[p]}'/>")
         i = j + 1
+    for a, col in zip(extra, ("#c62828", "#e3a3a3")):                # 우군 하루 중 최고(시간별 평균) — 점선
+        path, pen = "", False
+        for i, d in enumerate(daily):
+            v = d[a["key"]].get("temp_max")
+            if v is None:
+                pen = False
+                continue
+            path += ("L" if pen else "M") + f"{X(i):.1f},{Y(v):.1f}"
+            pen = True
+        out.append(f"<path d='{path}' fill='none' stroke='{col}' stroke-width='2.4' stroke-dasharray='7 5'/>")
     for a, col, wd in zip(r["arms"], ("#1f4e78", "#9aa5b1"), (3.6, 3)):
         path, pen = "", False
         for i, d in enumerate(daily):
@@ -378,6 +390,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
           <div class="sub">{perd}</div>
           <div class="sub">그래프에 마우스를 대거나 손가락으로 누르면 그날 수치가 나옵니다.</div>
           {''.join(f"<div class='sub'><b>{e(a['label'])}</b> {a['n']}두 · {e(a['desc'])}</div>" for a in r['arms'])}
+          {('<div class="sub">smaXtec 지표: ' + e(' · '.join(f"{'우군' if kd == 'groups' else '개체'} 체온={n.get('temp', '-')}" for kd, n in (r.get('metric_names') or {}).items())) + ' · 우군 체온은 시간별 값으로 하루 평균·최고 계산</div>') if r.get('metric_names') else ''}
           <div class="sub">계산 {e(r['computed'])} · smaXtec 조회 {r.get('calls', 0)}회(이미 받은 날은 저장본)</div></div>"""
         summ = ("<div class='card'><h2>결론 요약</h2><ul>" + "".join(f"<li>{e(s)}</li>" for s in r["summary"]) + "</ul>"
                 + "".join(f"<div class='warn'>⚠ {e(w)}</div>" for w in r["warnings"]) + "</div>")
@@ -392,9 +405,17 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
                                           f" · 최저 <b>{_n(st['min'])}</b>({st['min_d'][5:].replace('-', '/')})</span>")
             bd = m.get("band") or {}
             bt = lambda a, p: (f" <span class='sub'>[{e(bd[a['key']][p])}]</span>" if bd.get(a["key"], {}).get(p) else "")  # noqa: E731
+            pk = m.get("peak") or {}
+            def pkl(a):
+                x = pk.get(a["key"])
+                if not x:
+                    return ""
+                hi = max((x[p] for p in x if x[p].get("max") is not None), key=lambda z: z["max"], default=None)
+                return (f"<br><span class='sub'>하루 중 최고(우군 시간 평균) {_n(x['투입 전']['mean'])} → <b>{_n(x['투입']['mean'])}</b>"
+                        + (f" · 기간 최고 <b style='color:#c62828'>{hi['max']:.2f}</b>({hi['max_d'][5:].replace('-', '/')})" if hi else "") + "</span>")
             lines = "".join(f"<div><span class='sub'>{e(a['label'])} 평균 (전 → 투입 → 후)</span><br>{_n(m[a['key']]['투입 전'])}{bt(a, '투입 전')} → <b>{_n(m[a['key']]['투입'])}</b>{bt(a, '투입')}"
                             + (f" → <span style='color:#d9631e'>{_n(m[a['key']]['종료 후'])}</span>" if m[a['key']]['종료 후'] is not None else "")
-                            + mm(a) + "</div>" for a in r["arms"])
+                            + mm(a) + pkl(a) + "</div>" for a in r["arms"])
             cards.append(f"""<div class="card"><h2>{e(m['name'])} <span class="sub">{e(m['unit'])} · 일평균</span></h2>{svg_chart(r, m['key'])}{legend}
               <div class="kpi">{lines}<div><span class="sub">{'순효과(대조 보정)' if m.get('net') is not None else '변화'}</span>
               <b style="color:{VCOL.get(m['verdict'], 'inherit')}">{'-' if eff is None else f'{eff:+.2f}'}</b>

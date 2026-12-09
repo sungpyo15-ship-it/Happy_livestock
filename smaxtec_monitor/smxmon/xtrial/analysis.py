@@ -203,7 +203,7 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
     for a in arms:
         wts = {ref: n for _, ref, n in a["units"]}
         out: dict[str, dict[str, float]] = {}
-        for k in METRICS:
+        for k in list(METRICS) + ["temp_max"]:
             for d in days(w0, w1):
                 ds = str(d)
                 vs = [(per_unit[a["key"]][ref].get(k, {}).get(ds), wts[ref]) for ref in wts]
@@ -262,6 +262,12 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
         else:
             s = daily_arm["test"].get(k, {})
             p = welch_p(in_ph("투입 전", s), in_ph("투입", s))
+        if k == "temp" and any(daily_arm[a["key"]].get("temp_max") for a in arms):    # 하루 중 최고(시간별 우군 평균)
+            row["peak"] = {}
+            for a in arms:
+                sm = daily_arm[a["key"]].get("temp_max", {})
+                row["peak"][a["key"]] = {p_: {"mean": _mean(in_ph(p_, sm)), **(phase_stats(ph.get(p_), sm) or {})}
+                                         for p_ in ("투입 전", "투입", "종료 후")}
         row["p"] = p
         eff = row.get("net") if row.get("net") is not None else row["delta"]
         row["verdict"] = verdict(eff, p, GOOD[k])
@@ -328,7 +334,7 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
             continue
         r = {"date": ds, "phase": p_}
         for a in arms:
-            r[a["key"]] = {k: daily_arm[a["key"]].get(k, {}).get(ds) for k in METRICS}
+            r[a["key"]] = {k: daily_arm[a["key"]].get(k, {}).get(ds) for k in list(METRICS) + ["temp_max"]}
             r[a["key"]]["msg"] = len({x for typ, pp in cnt[a["key"]].items() if typ == "_H"
                                       for s in pp.values() for x in s if x[1] == ds})
         daily.append(r)
@@ -401,6 +407,8 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
     trial_days = pdays("투입")
     if trial_days < 7:
         warn.append(f"투입 기간 자료가 {trial_days}일뿐 — 7일 이상 쌓인 뒤 판단")
+    if any(n.get("temp") == "temp" for n in fx.used.values()):
+        warn.append("smaXtec에서 '음수 영향 제외 체온'을 못 받아 일반 체온 사용 — 물 마신 뒤 하락이 섞여 실제보다 낮게 나올 수 있음")
     if fx.errors:
         warn.append(f"smaXtec 조회 일부 실패 {len(fx.errors)}건(다시 계산하면 재시도)")
     return {
@@ -409,6 +417,7 @@ def compute(t: dict[str, Any], fx: Fetcher, conn: sqlite3.Connection, mapper, to
         "arms": [{k: a[k] for k in ("key", "label", "n", "desc")} for a in arms],
         "metrics": metrics, "messages": messages, "daily": daily, "events": events[:400], "animals": animals,
         "summary": summary, "warnings": warn, "units": units, "calls": fx.calls, "rum_bands": rum_bands,
+        "metric_names": fx.used,
         "computed": datetime.now().strftime("%Y-%m-%d %H:%M"), "today": str(today),
     }
 

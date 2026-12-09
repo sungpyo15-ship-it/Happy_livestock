@@ -18,6 +18,8 @@ METRICS: dict[str, tuple[str, tuple[str, ...], tuple[float, float]]] = {
     "water": ("음수", ("water_intake", "drink_cycles"), (0.0, 1e6)),
 }
 MAX_CALLS = 150          # 한 번 계산에서 smaXtec 조회 최대 횟수(과도한 접속 방지)
+HOURLY_CHUNK = 31        # 우군 체온 시간별 조회 1회 최대 일수
+MIN_HOURS = 18           # 시간별 값이 이만큼 있는 날만 시간별로 평균·최고 계산
 
 
 class FetchLimit(Exception):
@@ -40,6 +42,7 @@ class Fetcher:
         self.yesterday = (today or date.today()) - timedelta(days=1)
         self.calls = 0
         self.errors: list[str] = []
+        self.used: dict[str, dict[str, str]] = {}           # 종류별 실제 사용한 smaXtec 지표 이름
 
     def _call(self, fn, *a, **k):
         if self.calls >= MAX_CALLS:
@@ -52,6 +55,7 @@ class Fetcher:
         key = f"metrics:{kind}"
         got = self.xs.meta_get(key, 7 * 86400)
         if got:
+            self.used[kind] = got
             return got
         try:
             avail = self._call(self.api.data_metrics, kind, ref)
@@ -63,6 +67,7 @@ class Fetcher:
         names = pick(avail) if avail else {k: v[1][0] for k, v in METRICS.items()}
         if avail:
             self.xs.meta_put(key, names)
+        self.used[kind] = names
         return names
 
     def daily(self, kind: str, ref: str, d0: date, d1: date) -> dict[str, dict[str, float | None]]:
@@ -73,8 +78,9 @@ class Fetcher:
         have = self.xs.series(kind, ref, d0, d1)
         want = [str(d) for d in days(d0, d1)]
         fresh = str(self.yesterday - timedelta(days=1))      # 최근 2일 빈 값은 늦게 들어올 수 있어 다시 받음
+        keys = list(METRICS) + (["temp_max"] if kind == "groups" else [])
         missing = [d for d in want if any(d not in have.get(k, {}) or (have[k][d] is None and d >= fresh)
-                                          for k in METRICS)]
+                                          for k in keys)]
         if missing:
             names = self.names(kind, ref)
             m0 = datetime.strptime(missing[0], "%Y-%m-%d")
@@ -102,14 +108,47 @@ class Fetcher:
                     for t, v in parse_points(item.get("data"), self.tz):
                         if t[:10] in got[key] and lo <= v <= hi:
                             got[key][t[:10]] = v
+                if kind == "groups":                       # 우군 체온: 시간별 → 한국 날짜로 하루 평균·최고
+                    hm = self._hourly_temp(kind, ref, names.get("temp"), datetime.strptime(missing[0], "%Y-%m-%d").date(), d1)
+                    got["temp_max"] = {d: None for d in got["temp"]}
+                    for d, vs in hm.items():
+                        if d in got["temp"] and len(vs) >= MIN_HOURS:
+                            got["temp"][d] = round(sum(vs) / len(vs), 3)
+                            got["temp_max"][d] = max(vs)
                 self.xs.put_series(kind, ref, got)
                 for k, dv in got.items():
                     have.setdefault(k, {}).update(dv)
-        out = {k: {d: v for d, v in have.get(k, {}).items() if v is not None} for k in METRICS}
+        out = {k: {d: v for d, v in have.get(k, {}).items() if v is not None} for k in keys}
         div, _ = rum_minutes(self.xs.meta_get("unit:rum"), list(out["rum"].values()))   # 반추: 초 → 분
         if div != 1:
             out["rum"] = {d: v / div for d, v in out["rum"].items()}
             self._rum_div = div
+        return out
+
+    def _hourly_temp(self, kind: str, ref: str, metric: str | None, d0: date, d1: date) -> dict[str, list[float]]:
+        """우군 시간별 체온 {'YYYY-MM-DD'(현지): [값...]} — 31일씩 나눠 조회."""
+        out: dict[str, list[float]] = {}
+        if not metric:
+            return out
+        lo, hi = METRICS["temp"][2]
+        c0 = d0
+        while c0 <= d1:
+            c1 = min(d1, c0 + timedelta(days=HOURLY_CHUNK - 1))
+            try:
+                raw = self._call(self.api.data_series, kind, ref, [metric], datetime.combine(c0, datetime.min.time()),
+                                 datetime.combine(c1, datetime.max.time()).replace(microsecond=0), "hourly", self.tz)
+            except FetchLimit:
+                raise
+            except Exception as e:  # noqa: BLE001
+                self.errors.append(f"{kind}/{ref} 시간별: {type(e).__name__}")
+                log.warning("smaXtec 시간별 체온 조회 실패 %s %s: %s", kind, ref, e)
+                raw = None
+            for item in raw or []:
+                if isinstance(item, dict) and str(item.get("metric")) == metric:
+                    for t, v in parse_points(item.get("data"), self.tz):
+                        if lo <= v <= hi:
+                            out.setdefault(t[:10], []).append(v)
+            c0 = c1 + timedelta(days=1)
         return out
 
     def groups(self, farm_id: str) -> list[dict[str, Any]]:

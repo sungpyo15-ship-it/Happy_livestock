@@ -94,6 +94,11 @@ def daily_rows(r: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
         for a in arms:
             row += [f(d[a["key"]].get(k)) for k in keys] + [d[a["key"]].get("msg")]
         rows.append(row)
+    tm = [a for a in arms if any(d[a["key"]].get("temp_max") is not None for d in r["daily"])]
+    if tm:                                     # 맨 뒤에 붙임(엑셀 그래프 열 위치 유지)
+        h += [f"{a['label']} 체온 하루 최고" for a in tm]
+        for row, d in zip(rows, r["daily"]):
+            row += [f(d[a["key"]].get("temp_max")) for a in tm]
     return h, rows
 
 
@@ -372,6 +377,9 @@ def build_pptx(t: dict[str, Any], r: dict[str, Any]) -> bytes:
             st = (v.get("stats") or {}).get("투입")
             if st:
                 lines.append(f"  투입 중 최고 {_n(st['max'])}({st['max_d'][5:].replace('-', '/')}) · 최저 {_n(st['min'])}({st['min_d'][5:].replace('-', '/')})")
+            pk = (m.get("peak") or {}).get(a["key"])
+            if pk and pk["투입"].get("mean") is not None:
+                lines.append(f"  하루 중 최고(우군 시간 평균) 투입 전 {_n(pk['투입 전']['mean'])} → 투입 {_n(pk['투입']['mean'])}")
         eff = m.get("net") if m.get("net") is not None else m.get("delta")
         lines += ["", ("순효과 " if m.get("net") is not None else "변화 ") + ("-" if eff is None else f"{eff:+.2f}"),
                   f"p = {p_txt(m.get('p'))}", m["verdict"]]
