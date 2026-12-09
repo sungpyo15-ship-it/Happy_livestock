@@ -207,6 +207,35 @@ function smxDraw(d){
   return panels+`<div class="sub" style="font-size:11px;display:flex;justify-content:space-between"><span>${d.from.slice(5,16)}</span><span>${d.to.slice(5,16)}</span></div>
    <div class="sub" style="font-size:11px">1시간 평균 · 세로 점선 = 알림 ${lg}${d.center?' · <span style="color:#ed7d31">│알림 시각</span>':""}${d.cached?" · 1시간 내 저장본":""}</div>`;
 }
+function smxTipShow(svg,ev){
+  const D=JSON.parse(svg.dataset.tip), n=D.d.length, tip=svg.parentNode.querySelector('.xt'), ln=svg.querySelector('.xl');
+  if(!tip||n<2) return;
+  tip.style.cssText='position:absolute;top:4px;min-width:130px;max-width:230px;padding:6px 8px;border-radius:8px;background:rgba(27,36,48,.92);color:#fff;font-size:12px;line-height:1.45;pointer-events:none;z-index:2';
+  const pt=ev.touches?ev.touches[0]:ev, b=svg.getBoundingClientRect(), x=(pt.clientX-b.left)/b.width*D.W;
+  const i=Math.max(0,Math.min(n-1,Math.round((x-D.L)/((D.W-D.L-D.R)/(n-1))))), xi=D.L+i*(D.W-D.L-D.R)/(n-1);
+  ln.setAttribute('x1',xi);ln.setAttribute('x2',xi);ln.setAttribute('opacity','.35');
+  tip.innerHTML=`<b>${D.d[i]}</b> <span style="opacity:.7">${D.ph[i]||""}</span>`+D.lab.map((l,j)=>`<br>${D.c?`<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${D.c[j]};margin-right:4px"></i>`:""}${l}: <b>${D.s[j][i]??'-'}</b>`).join('');
+  const tw=tip.offsetWidth||150, left=xi/D.W*b.width;tip.style.left=Math.min(Math.max(0,left-tw/2),b.width-tw)+'px';
+}
+function smxTipHide(svg){const t=svg.parentNode.querySelector('.xt'),l=svg.querySelector('.xl');if(t)t.style.display='none';if(l)l.setAttribute('opacity','0');}
+if(!window.smxTipOn){window.smxTipOn=1;let cur=null;           // 그래프 수치 표시 — 문서 전체 위임(다시 그려도 동작)
+  const mv=ev=>{const s=ev.target&&ev.target.closest?ev.target.closest('svg.xc'):null;
+    if(cur&&cur!==s){smxTipHide(cur);cur=null;} if(s){cur=s;smxTipShow(s,ev);}};
+  document.addEventListener('mousemove',mv);document.addEventListener('touchstart',mv,{passive:true});document.addEventListener('touchmove',mv,{passive:true});}
+const SMX_HERD={};
+function smxHerdBox(fid){const h=SMX_HERD[fid];return `<div id="herd-${fid}" style="${h&&h.open?"":"display:none"}">${h&&h.open?h.html:""}</div>`;}
+function smxHerd(btn,fid,d){
+  const box=document.getElementById("herd-"+fid); if(!box) return;
+  const h=SMX_HERD[fid]||(SMX_HERD[fid]={});
+  if(h.open&&!d){h.open=false;box.style.display="none";return;}
+  h.open=true;box.style.display="";
+  box.innerHTML='<span class="sub">smaXtec 에서 우군 자료를 불러오는 중… (처음엔 수십 초)</span>';
+  fetch(`/api/herd?f=${encodeURIComponent(fid)}&d=${d||h.d||30}`,{credentials:"same-origin"}).then(r=>r.json().then(j=>({ok:r.ok,j}))).then(({ok,j})=>{
+    h.d=d||h.d||30; h.html=ok?j.html:`<span class="sub">${j.error||"불러오기 실패"}</span>`; box.innerHTML=h.html;
+  }).catch(()=>{box.innerHTML='<span class="sub">연결 실패</span>';});
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-hd]');if(!b)return;
+  const box=b.closest('[id^="herd-"]');if(box)smxHerd(null,box.id.slice(5),+b.dataset.hd);});
 function smxChart(btn,url){
   let box=btn.closest("tr")?btn.closest("tr").nextElementSibling:btn.nextElementSibling;
   if(!box||!box.classList.contains("smxc")) return;

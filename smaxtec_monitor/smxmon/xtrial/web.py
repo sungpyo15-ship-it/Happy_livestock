@@ -18,6 +18,7 @@ from .analysis import DESIGNS, compute, split_labels
 from .fetch import METRICS, Fetcher, FetchLimit
 from .report import CAUTION, build_pptx, build_xlsx, daily_rows, metric_rows, p_txt, phase_avg_rows, range_rows, rum_band_rows
 from .store import XStore
+from ..charts import CHART_JS
 
 log = logging.getLogger("smxmon")
 e = html.escape
@@ -34,19 +35,7 @@ main{max-width:760px}.tbl td,.tbl th{text-align:center;white-space:nowrap}.tbl t
 .xt{position:absolute;top:4px;width:150px;padding:6px 8px;border-radius:8px;background:rgba(27,36,48,.9);color:#fff;font-size:12px;line-height:1.45;pointer-events:none;z-index:2}
 .lg{font-size:12px;color:var(--sub)}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
 """
-TIP_JS = """<script>
-document.querySelectorAll('svg.xc').forEach(svg=>{
-  const D=JSON.parse(svg.dataset.tip), n=D.d.length, tip=svg.parentNode.querySelector('.xt'), ln=svg.querySelector('.xl');
-  const show=ev=>{const pt=ev.touches?ev.touches[0]:ev, b=svg.getBoundingClientRect(), x=(pt.clientX-b.left)/b.width*D.W;
-    const i=Math.max(0,Math.min(n-1,Math.round((x-D.L)/((D.W-D.L-D.R)/(n-1))))), xi=D.L+i*(D.W-D.L-D.R)/(n-1);
-    ln.setAttribute('x1',xi);ln.setAttribute('x2',xi);ln.setAttribute('opacity','.35');
-    tip.innerHTML=`<b>${D.d[i]}</b> <span style="opacity:.7">${D.ph[i]}</span>`+D.lab.map((l,j)=>`<br>${l}: <b>${D.s[j][i]??'-'}</b>`).join('');
-    tip.style.display='block';const left=xi/D.W*b.width;tip.style.left=Math.min(Math.max(0,left-70),b.width-150)+'px';};
-  const hide=()=>{tip.style.display='none';ln.setAttribute('opacity','0');};
-  svg.addEventListener('mousemove',show);svg.addEventListener('mouseleave',hide);
-  svg.addEventListener('touchstart',show,{passive:true});svg.addEventListener('touchmove',show,{passive:true});
-});
-</script>"""
+TIP_JS = "<script>" + CHART_JS + "</script>"
 COPY_JS = """<script>
 function xcopy(b){const t=b.dataset.tsv,ok=()=>{const o=b.textContent;b.textContent='복사됨 ✓';setTimeout(()=>b.textContent=o,1500)};
  const fb=()=>{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
@@ -183,6 +172,42 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         m = {**MANIFEST, "name": "비교시험 — smaXtec", "short_name": "비교시험", "start_url": "/trial", "scope": "/",
              "theme_color": "#1e6e3c", "icons": [{**i, "src": "/trial/" + i["src"]} for i in MANIFEST["icons"]]}
         return Response(json.dumps(m, ensure_ascii=False), mimetype="application/manifest+json")
+
+    # ───── 목장 우군 그래프(목장 모니터 앱 목장 상세에서 불러옴) ─────
+    herd_busy: set[tuple[str, str]] = set()
+
+    @app.get("/api/herd")
+    def api_herd():
+        from .herd import herd_data, herd_html
+        user, _ = need_login()
+        fid = request.args.get("f", "")
+        try:
+            n = int(request.args.get("d", "30"))
+        except ValueError:
+            n = 30
+        n = n if n in (14, 30, 60, 90) else 30
+        js = lambda o, st=200: Response(json.dumps(o, ensure_ascii=False), status=st, mimetype="application/json")  # noqa: E731
+        if fid not in user_farms(user.uid):
+            return js({"error": "담당 목장이 아닙니다"}, 404)
+        api, s = api_for(user.uid)
+        if api is None:
+            return js({"error": "smaXtec 로그인 정보가 없습니다(앱에 다시 로그인)"}, 400)
+        key = (user.uid, fid)
+        with lock:
+            if key in herd_busy:
+                return js({"error": "불러오는 중입니다 — 잠시 뒤 다시 누르세요"}, 429)
+            herd_busy.add(key)
+        try:
+            h = herd_data(Fetcher(api, xs, s.timezone), fid, n, date.today())
+        except FetchLimit as ex:
+            return js({"error": str(ex)}, 429)
+        except Exception as ex:  # noqa: BLE001
+            log.exception("우군 그래프 실패")
+            return js({"error": f"불러오기 실패({type(ex).__name__}) — 잠시 뒤 다시"}, 502)
+        finally:
+            with lock:
+                herd_busy.discard(key)
+        return js({"html": herd_html(h, n)})
 
     # ───── 목록 ─────
     @app.get("/trial")
@@ -459,7 +484,6 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
             ahh = ["개체", "군"] + [f"{METRICS[k][0]} 변화" for k in ks] + ["투입 중 메시지"]
             arr = [[x["animal"], x["arm"]] + [_n(x[k]["delta"]) for k in ks] + [x["msg"]] for x in r["animals"]]
             ani = f"<div class='card'><details><summary>개체별 변화 ({len(arr)}두)</summary>{table_html(ahh, arr)}</details></div>"
-        from ..charts import CHART_JS
         ev = "".join(f"<tr><td>{e(x['t'][5:])}</td><td>{e(x['arm'])}</td><td><b>{e(x['animal'])}</b> "
                      f"<button type='button' class='chip' style='padding:2px 7px;font-size:12px' "
                      f"onclick=\"smxChart(this,'/api/chart?f={quote(x['farm'])}&a={quote(x['aid'])}&d=6&c={quote(x['t'])}')\">그래프</button></td>"
@@ -471,7 +495,7 @@ def register(app, *, store, need_login, check_csrf, user_farms, api_for, css: st
         foot = (f"<div class='card'><details><summary>방법·주의</summary><ul class='sub'>" + "".join(f"<li>{e(c)}</li>" for c in CAUTION)
                 + f"</ul></details><form method='post' action='/trial/{tid}/delete' onsubmit=\"return confirm('이 시험을 지울까요?')\">"
                 f"<input type='hidden' name='csrf' value='{e(csrf)}'><button class='ghost' style='color:var(--bad)'>시험 삭제</button></form></div>")
-        body = hdr + summ + "".join(cards) + msg_card + rep + ani + evc + foot + COPY_JS + TIP_JS + f"<script>{CHART_JS}</script>"
+        body = hdr + summ + "".join(cards) + msg_card + rep + ani + evc + foot + COPY_JS + TIP_JS
         return page(t.get("name") or "시험", body)
 
     def _file(tid: int, kind: str):

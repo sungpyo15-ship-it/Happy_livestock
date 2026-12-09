@@ -221,7 +221,7 @@ def test_web_flow(tmp_path, monkeypatch):
     assert c.get(loc).status_code == 302
     page = c.get(loc.split("?")[0]).get_data(as_text=True)
     assert "결론 요약" in page and "개선(유의)" in page and "<svg" in page and "구간 평균 복사" in page and "data-tsv=" in page
-    assert "class='xc'" in page and "투입 중 최고" in page and "최고·최저 표 복사" in page and "querySelectorAll('svg.xc')" in page
+    assert "class='xc'" in page and "투입 중 최고" in page and "최고·최저 표 복사" in page and "smxTipShow" in page
     tid = loc.split("/")[2].split("?")[0]
     x = c.get(f"/trial/{tid}/report.xlsx")
     assert x.status_code == 200 and x.data[:2] == b"PK"
@@ -235,6 +235,9 @@ def test_web_flow(tmp_path, monkeypatch):
     c2.post("/login", data={"username": "team@x.kr", "password": "pw"})
     assert c2.get(f"/trial/{tid}").status_code == 404          # 남의 시험은 안 보임(관리자는 보임)
     assert c.get("/").status_code in (200, 302)                 # 기존 앱 그대로
+    hj = c.get("/api/herd?f=f1&d=30").get_json()               # 목장 상세 우군 그래프
+    assert "html" in hj and hj["html"].count("<svg class='xc'") >= 4 and "착유우 1군" in hj["html"] and "data-hd='60'" in hj["html"]
+    assert c.get("/api/herd?f=nope").status_code == 404
 
 
 def _make_db(tmp_path):
@@ -291,3 +294,16 @@ def test_rum_bands(db, tmp_path):
     ra = compute(trial(design="animals", test_animals="101 102 103 104", ctrl_animals="201 202 203 204"),
                  Fetcher(FakeAPI(), XStore(tmp_path / "y.db"), today=TODAY), db, mapper, TODAY)
     assert ra["rum_bands"]["basis"] == "두수" and rum_band_rows(ra)[0][0] == "군"
+
+
+def test_herd_chart(tmp_path):
+    import json as _j
+    import re as _re
+    from smxmon.xtrial.herd import herd_data, herd_html
+    fx = Fetcher(FakeAPI(), XStore(tmp_path / "x.db"), today=TODAY)
+    h = herd_data(fx, "f1", 30, TODAY)
+    assert [g["name"] for g in h["groups"]] == ["착유우 1군", "건유우"] and len(h["dates"]) == 30
+    out = herd_html(h, 30)
+    tips = [_j.loads(__import__("html").unescape(m)) for m in _re.findall(r"data-tip='([^']+)'", out)]
+    assert len(tips) == 5 and tips[0]["lab"] == ["착유우 1군", "건유우"] and len(tips[0]["s"][0]) == 30
+    assert any(v and v > 40 for v in tips[2]["s"][0])          # 하루 중 최고 체온

@@ -276,6 +276,7 @@ function detail(id){
   <td class="wrap flag">${g.flags.map(esc).join(", ")}</td></tr>`).join("")}
   </table></div>${D.bench?`<div class="note">비교 기준(담당목장 착유그룹 ${D.bench.n}개 중앙값): 반추 ${Math.round(D.bench.rum)}분 · 누운 시간 ${D.bench.lying_h}h · 누워반추 ${Math.round(D.bench.rum_lying_share)}%</div>`:""}`
   :`<div class="empty">행동 데이터 없음</div>`}
+  ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ch on" onclick="smxHerd(this,'${esc(f.id)}')">📈 우군별 그래프 — 반추·체온·음수·활동</button></div>${smxHerdBox(esc(f.id))}`:""}
   ${histSection(f)}
   ${trSection(f)}
   ${dhiSection(f)}
