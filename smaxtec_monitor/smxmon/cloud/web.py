@@ -309,8 +309,14 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
             <label style="flex-direction:row;display:flex;gap:8px;align-items:center">
               <input type="checkbox" name="confirm" id="confirm" value="yes" required> 저장된 비밀번호와 수집 데이터를 모두 삭제합니다</label>
             <button class="danger" type="submit">연결 해제</button></form></div>
-        {admin_html(user, csrf) if store.admin and user.username == store.admin else ''}"""
+        {admin_html(user, csrf) if store.admin and user.username == store.admin else guide_dl_html()}"""
         return _page("계정", body)
+
+    def guide_dl_html() -> str:
+        return """<div class="card"><h2>조치 가이드</h2>
+          <p class="sub">알림·현상별 '먼저 확인 → 바로 할 조치 → 수의사 연락 기준 → 근거' 전체를 엑셀로 받습니다.
+          고칠 내용을 적어 보내 주시면 팀 전체 앱에 반영합니다.</p>
+          <div class="row"><a class="btn ghost" href="/admin/guides.xlsx">조치 가이드 엑셀 받기</a></div></div>"""
 
     def schedule_text() -> str:
         p = store.root / "schedule.txt"
@@ -662,9 +668,7 @@ def create_app(store: CloudStore, base: Settings, *, secure_cookie: bool = True,
     def admin_guides_get():
         from datetime import date
         from ..actions import export_xlsx
-        user, _ = need_login()
-        if not store.admin or user.username != store.admin:
-            abort(403)
+        user, _ = need_login()                    # 받기는 팀원 누구나(목장 자료 없음), 올리기는 관리자만
         p = export_xlsx(store.user_dir(user.uid) / "reports" / "조치가이드_편집.xlsx", _codes())
         return send_file(p, as_attachment=True, download_name=f"조치가이드_{date.today():%Y%m%d}.xlsx")
 

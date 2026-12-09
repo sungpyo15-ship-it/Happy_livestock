@@ -306,6 +306,7 @@ function guideSection(ids){
   const rest = (D.guides||[]).filter(g=>!ids.includes(g.id));
   return `${ids.length?ids.map(id=>guideBox(id)).join(""):`<div class="empty">지금 해당하는 신호 없음</div>`}
   ${rest.length?`<details class="gd"><summary style="color:var(--sub)">다른 알림 조치 가이드 보기 (${rest.length})</summary><div class="gs">${rest.map(g=>guideBox(g.id)).join("")}</div></details>`:""}
+  ${CLOUD?`<div class="row" style="justify-content:flex-start;margin-top:6px"><a class="ch" href="/admin/guides.xlsx" style="text-decoration:none">조치 가이드 엑셀 받기</a><span class="note" style="margin:0 0 0 6px">고친 엑셀은 관리자가 계정 → '조치 가이드 편집'에서 올림</span></div>`:""}
   <div class="note">센서 알림은 의심 신호(진단 아님) · [문헌] = 논문·공식 지침 근거, [관행] = 현장 경험 기준(목장마다 조정) · 약품 사용·치료는 반드시 수의사 진료·처방에 따름</div>`; }
 /* ───── 담당자(딜러·판매과장)·업무지시 문자 ───── */
 let CT = {};          // {목장ID: [{role,name,phone}]}

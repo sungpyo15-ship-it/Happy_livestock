@@ -260,10 +260,13 @@ def test_admin_guides_excel(env, tmp_path, monkeypatch):
     assert "반영했습니다" in r
     g = next(x for x in actions.guides() if x["id"] == "temp_high")
     assert g["check"] == ["직장 체온 재측정", "분만 후 일수 확인"] and g["ref"]
-    # 팀원은 못 받음
+    # 팀원은 받기만(올리기는 관리자만)
     u = app.test_client()
     u.post("/login", data={"username": OTHER, "password": "otherpw"})
-    assert u.get("/admin/guides.xlsx").status_code == 403
+    assert u.get("/admin/guides.xlsx").status_code == 200
+    assert "조치 가이드 엑셀 받기" in u.get("/account").get_data(as_text=True)
+    ua = u.get("/account").get_data(as_text=True)
+    assert u.post("/admin/guides", data={"csrf": _csrf(ua)}).status_code == 403
     acc = c.get("/account").get_data(as_text=True)
     c.post("/admin/guides/reset", data={"csrf": _csrf(acc)})
     assert not actions.is_custom() and next(x for x in actions.guides() if x["id"] == "temp_high")["check"][0].startswith("직장 체온으로 재확인")

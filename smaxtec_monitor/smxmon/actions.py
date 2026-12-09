@@ -128,12 +128,22 @@ def export_xlsx(path: Path, codes: dict[str, str]) -> Path:
     for i, t in enumerate(lines, 1):
         info.cell(row=i, column=1, value=t).font = Font(bold=(i in (1, len(lines))))
     r = len(lines) + 1
+    used: dict[str, list[str]] = {}
+    for g in guides():
+        for w in g["when"]:
+            used.setdefault(w, []).append(g["id"])
+    info.cell(row=len(lines), column=2, value="이름").font = Font(bold=True)
+    info.cell(row=len(lines), column=3, value="연결된 가이드 id (없음 = 이 신호가 나와도 가이드 안 나옴)").font = Font(bold=True)
     for code, name in list(codes.items()) + list(SPECIAL.items()):
         info.cell(row=r, column=1, value=code)
         info.cell(row=r, column=2, value=name)
+        c = info.cell(row=r, column=3, value=", ".join(used.get(code, [])) or "없음 — 보강 필요")
+        if code not in used:
+            c.font, c.fill = Font(bold=True, color="C00000"), PatternFill("solid", fgColor="FCE4D6")
         r += 1
     info.column_dimensions["A"].width = 24
     info.column_dimensions["B"].width = 40
+    info.column_dimensions["C"].width = 44
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return path
