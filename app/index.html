@@ -584,16 +584,29 @@ function std(m){const i=Math.round(m)-STD.m0;if(i<0||i>=STD.wt.length)return nul
   const prev=i?STD.wt[i-1]:STD.w0;
   return {wt:STD.wt[i],adg:Math.round((STD.wt[i]-prev)/30.4*100)/100,conc:STD.conc[i],rough:STD.rough[i],stage:st,rname:mm<=15?"양질 조사료":"볏짚",ck,rk,cost:Math.round(STD.conc[i]*price(ck)+STD.rough[i]*price(rk))}}
 
+/* 핵심 항목만: 목장주가 납득하고 생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 항목 + 파리·침파리.
+   나머지 항목은 화면·점수·리포트에서 빠진다 (저장된 값은 지우지 않음). */
+const CORE=new Set([
+ /* 낙농 CCCS */ "s1","s3","s6","s7","s9","s11","s13","s15","s16","s20","s26",
+ /* 낙농 사양·환경 */ "e4","fl1","fl4","fl9","fl7","fl8","f4","f5","t4","t8","d4","d5","m6","h3",
+ /* 한우비육 */ "g7","g12","g13","bw1","bw3","bw4","bw6","bw7","bw9","bw11","bw12","bw14","bw19","bw20","bw25","bw26","bw28","bw30","bw31","bw34","bf1","bf6","bf2","bf3","bo1",
+ /* 한우 번식우 */ "k10","k13","k14","k16","k19","k21","k24","k26","k27","k29","kf1","kf8","kf3","kf4",
+ /* 한우 송아지 */ "c4","c7","c8","c16","c17","c22","c28","c31","c37","c38","c39","c51","c52","cf4"]);
+/* 관리표(종합)의 급여 횟수·호흡기·설사는 비육우군 점검표로 옮김 */
+BEEFG.push({code:"H",name:"급여·질병",items:BMGMT.flatMap(x=>x.items).filter(it=>["g7","g12","g13"].includes(it.id))});
+[CCCS,DFEED,BMGMT,BEEFG,COW,CALF].forEach(A=>{A.forEach(sec=>{sec.items=sec.items.filter(it=>CORE.has(it.id)&&!(A===BMGMT))});for(let i=A.length-1;i>=0;i--)if(!A[i].items.length)A.splice(i,1);A.forEach(sec=>{sec.name=sec.name.replace(/\s*\(\d+\)$/,"")})});
 const MODS=[
  {id:"cccs",grp:"dairy",name:"CCCS",kind:"pts",secs:CCCS,grade:[85,70],title:"착유우 사육환경 지수카드 (CCCS)",gradeNote:"Cow Care and Comfort Scorecard(CCCS) 기준 200점 만점입니다. 원본 215점에서 추가 시설 보너스(5점)와 휴식 공간·착유장과 중복되는 사조 구역 환기(10점), 벙커 사일로 관리(5점)를 빼고, 급수조 관리를 5점에서 10점으로 올려 200점으로 맞췄습니다. 해당없음 항목은 만점으로 처리합니다. 측정값을 넣으면 감점 규칙대로 자동 계산되고, 점수를 직접 넣으면 그 값이 우선합니다. 등급 기준은 원본에 없어 85% 우수, 70% 양호를 참고로 씁니다."},
  {id:"dfeed",grp:"dairy",name:"사양·환경",kind:"judge",secs:DFEED,title:"낙농 사양·환경 측정",gradeNote:""},
- {id:"ddiag",grp:"dairy",name:"문제진단",kind:"pts",secs:DDIAG,diag:true,grade:[85,70],title:"낙농 문제 진단",gradeNote:"파워북의 섭취량·연변·생산성 매뉴얼입니다. 점수 없이 '예'로 답한 항목이 리포트의 원인 후보가 됩니다."},
- {id:"bmgmt",grp:"beef",name:"관리표(종합)",kind:"pts",secs:BMGMT,grade:[80,70],title:"고급육 관리 점검표 (종합)",gradeNote:"회사 Beef Walk-through 「관리표(종합)」입니다. 100점 만점, 목표 70점 이상(80점 이상 우수는 앱 참고 기준). 환기·급수기 청결·사육밀도·사료 섭취량 점수는 비육우군 점검표에 자동으로 연동됩니다."},
+ {id:"ddiag",grp:"dairy",name:"문제진단",kind:"pts",secs:DDIAG,diag:true,opt:true,grade:[85,70],title:"낙농 문제 진단",gradeNote:"파워북의 섭취량·연변·생산성 매뉴얼입니다. 점수 없이 '예'로 답한 항목이 리포트의 원인 후보가 됩니다."},
+ {id:"bmgmt",grp:"beef",name:"관리표(종합)",kind:"pts",secs:BMGMT,opt:true,grade:[80,70],title:"고급육 관리 점검표 (종합)",gradeNote:"회사 Beef Walk-through 「관리표(종합)」입니다. 100점 만점, 목표 70점 이상(80점 이상 우수는 앱 참고 기준). 환기·급수기 청결·사육밀도·사료 섭취량 점수는 비육우군 점검표에 자동으로 연동됩니다."},
  {id:"beef",grp:"beef",name:"비육우군",kind:"pts",secs:BEEFG,grade:[83,67],title:"비육우군별 상태 점검표",gradeNote:"회사 Beef Walk-through 「비육우군 점검표」 원본 120점입니다. 100점 이상 우수, 80점 이상 양호. 입식우·육성·큰소·마무리 단계별로 보고, 관리표(종합)와 겹치는 항목(구충·사육면적·물통·환기·섭취량)은 관리표 점수로 자동 선택됩니다."},
  {id:"cow",grp:"cow",name:"번식우",kind:"pts",secs:COW,grade:[80,70],title:"한우 번식우 점검표",gradeNote:"회사 번식우 점검표 원본 100점입니다(80점 이상 우수, 70점 이상 양호). 송아지 섹션의 입붙임·급수·건초·폐사율은 한우송아지 체크리스트를 입력하면 자동 선택됩니다."},
  {id:"calf",grp:"cow",name:"한우송아지",kind:"pts",secs:CALF,grade:[80,70],title:"한우송아지 체크리스트",gradeNote:"한우송아지 체크리스트 200점 만점. 등급 기준은 원본에 없어 80% 우수, 70% 양호를 참고로 씁니다."}
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
+MODS.forEach(m=>{if(m.diag||m.opt)return;const n=m.secs.flatMap(x=>x.items).filter(i=>!i.obs).length;m.grade=[85,70];
+  m.gradeNote=`생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 핵심 ${n}개 항목만 봅니다. 점수는 답한 항목 기준 100점 만점으로 환산합니다 (85점 이상 우수, 70점 이상 양호).`});
 const GRP=[{id:"dairy",name:"낙농"},{id:"beef",name:"한우비육"},{id:"cow",name:"한우 번식 (번식우·송아지)"}];
 function activeMods(){return MODS.filter(m=>S.mods.includes(m.grp)&&(!m.opt||(S.opt||{})[m.id])).map(m=>m.id)}
 
@@ -620,7 +633,7 @@ const SIGNALS = [
  {id:"fmob",name:"이동성 점수 (비육우)",groups:[],how:"우방 밖으로 걷게 하며 관찰. 1 정상 / 2 약간 뻣뻣하거나 보폭이 짧지만 무리를 따라감 / 3 뚜렷하게 절고 무리에서 뒤처짐 / 4 재촉해도 움직이려 하지 않음",
   opts:o([1,2,3,4]),bad:v=>v>=3,limit:2,limitRef:true,target:"1 · 3~4점은 2% 이하 (비육우 4단계 이동성 점수 체계, 목표는 앱 설정)",
   act:"3~4점 소 즉시 격리·치료 · 우방 바닥 미끄럼·요철 점검 · 발굽 과장 소 삭제"},
- {id:"leg",name:"발목지수",groups:DG,how:"뒤에서 본 뒷발 방향. 1 정상(±17°) / 2 발굽피부염 의심 / 3 바깥으로 틀어짐·부종",
+ {id:"leg",hide:1,name:"발목지수",groups:DG,how:"뒤에서 본 뒷발 방향. 1 정상(±17°) / 2 발굽피부염 의심 / 3 바깥으로 틀어짐·부종",
   opts:o([1,2,3]),bad:v=>v>=2,limit:10,limitRef:true,target:"1 (±17° 이내)",act:"포르말린 발굽소독조, 조농비 균형, 발굽 손질"},
  {id:"rumen",name:"반추위 충만도",groups:DG,how:"왼쪽 옆구리. 1 깊게 패인 직사각형 / 2 삼각형 / 3 피부가 수직으로 내려옴 / 4 볼록 / 5 요추가 안 보임",
   opts:o([1,2,3,4,5]),bad:(v,g)=>g==="dry"?v<4:v<3,limit:15,limitRef:true,
@@ -633,10 +646,10 @@ const SIGNALS = [
   opts:o([1,2,3,4,5]),mode:"mean",tgtBy:{heifer:2.75,early:2.5,late:3.0,dry:3.25,hcow:3.0,hgrow:3.0,hfat1:3.0,hfat2:3.0},
   targetBy:{heifer:"평균 2.75",early:"평균 2.5",late:"평균 2.75~3.25",dry:"평균 3.25 (전기 3.5, 분만 2~3주 전 3.0)",hcow:"평균 3.0 (한우는 젖소 기준 준용)",hgrow:"평균 3.0 (젖소 기준 준용)",hfat1:"평균 3.0 (젖소 기준 준용)",hfat2:"평균 3.0 (젖소 기준 준용, 묽으면 산독증 의심)"},
   act:"묽음: 단백질·전분 과다, 산독증 점검 / 단단함: 섬유 과다·음수 부족 점검"},
- {id:"dung",name:"미소화분변지수",groups:DG,how:"분변 체로 씻은 뒤. 1 크림처럼 균질 / 3 섬유가 손가락에 묻음 / 5 큰 사료 덩어리",
+ {id:"dung",hide:1,name:"미소화분변지수",groups:DG,how:"분변 체로 씻은 뒤. 1 크림처럼 균질 / 3 섬유가 손가락에 묻음 / 5 큰 사료 덩어리",
   opts:o([1,2,3,4,5]),bad:v=>v>=4,limit:20,limitRef:true,target:"1~2 (착유우는 3까지) · 씻은 뒤 절반 이하만 남아야 함",
   act:"통과속도 과다: 물리적 섬유·곡류 가공도·입자도 점검"},
- {id:"teat",name:"유두지수",groups:["heifer","early","mid","late"],how:"1 굳은 곳 없음 / 2 부드러운 링 / 3 거친 링 / 4 매우 거칠고 닳음",
+ {id:"teat",hide:1,name:"유두지수",groups:["heifer","early","mid","late"],how:"1 굳은 곳 없음 / 2 부드러운 링 / 3 거친 링 / 4 매우 거칠고 닳음",
   opts:o([1,2,3,4]),bad:v=>v>=3,limit:20,target:"3~4 점이 20% 미만",act:"착유기(진공압·맥동·자동탈착)와 착유 방법 점검"}
 ];
 SIGNALS.forEach(x=>{if(x.targetBy&&x.targetBy.late&&!x.targetBy.mid)x.targetBy.mid=x.targetBy.late;if(x.tgtBy&&x.tgtBy.late!=null&&x.tgtBy.mid==null)x.tgtBy.mid=x.tgtBy.late});
@@ -1003,11 +1016,14 @@ function dmi(){const f=S.farm,yIn=num(f.yield),y=yIn??herd().perHead,bwIn=num(f.
   const need=Math.round((y/3+bw*0.02+env)*10)/10;
   return {y,bw,env,need,given:g,gap:g!=null?Math.round((g-need)*10)/10:null,yAuto:yIn==null,bwAuto:bwIn==null,gAuto:gIn==null&&g!=null}}
 function modScore(id){const m=MOD[id];
-  if(m.kind==="judge"){const s=dScore();return {...s,label:s.done?`불량 ${s.bad}·주의 ${s.warn}`:"—"}}
+  if(m.kind==="judge"){const s=dScore();return {...s,label:s.done&&s.pct!=null?`${s.pct}점`:"—"}}
   const s=pScore(m); if(m.diag)return {...s,pct:null,label:s.done?`원인 ${s.flag}건`:"—"};
-  return {...s,label:s.done?`${s.got}/${s.full}`:"—"}}
-function grade(p,m){ if(p==null)return "—"; if(!m||m.kind==="judge")return p>=85?"양호":p>=70?"보통":"미흡"; return p>=m.grade[0]?"우수":p>=m.grade[1]?"양호":"미흡"}
-function indFor(g){return SIGNALS.filter(x=>x.groups.includes(g)).map(x=>x.id==="clean"&&!DG.includes(g)?{...x,name:"체모 상태 (청결)"}:x)}
+  return {...s,label:s.done&&s.pct!=null?`${s.pct}점`:"—"}}
+function grade(p){ if(p==null)return "—"; return p>=85?"우수":p>=70?"양호":"개선 필요"}
+/* 분야(낙농·한우비육·한우 번식) 점수: 답한 항목 수로 가중한 100점 환산 */
+function domScore(g){let a=0,w=0;entered().forEach(id=>{const m=MOD[id];if(m.grp!==g||m.diag)return;const sc=modScore(id);if(sc.pct==null)return;a+=sc.pct*sc.done;w+=sc.done});return w?Math.round(a/w):null}
+function domLines(){return GRP.filter(g=>S.mods.includes(g.id)).map(g=>{const p=domScore(g.id);return p==null?null:{name:g.id==="cow"?"한우 번식":g.name,p,gr:grade(p)}}).filter(Boolean)}
+function indFor(g){return SIGNALS.filter(x=>!x.hide&&x.groups.includes(g)).map(x=>x.id==="clean"&&!DG.includes(g)?{...x,name:"체모 상태 (청결)"}:x)}
 /* 지수별 평균 목표 범위 [하한, 상한] · tol: 범위 밖 이만큼까지 주의, 더 벗어나면 불량
    BCS: 파워북 목표(비유초기 2.75~3.25, 피크기 2.0~3.0, 비유후기 3.0~3.5, 분만 전 3.0~4.0)를 우군에 맞춰 적용, 비유중기는 앱 설정
    보행: CowSignals 목표 분포(1:50% 2:30% 3:15% 4:4% 5:1%)의 평균 1.76 → 1.8 이하 / 그 밖의 '이하' 기준은 목표 점수(1~2 등)에서 앱이 정한 값 */
@@ -1306,6 +1322,18 @@ function strengths(){
   visGroups().forEach(g=>{const x=comfortStat(g.id);if(x&&x.lieP!=null&&x.lieP>=90)out.push({pct:95,t:`${g.name} 휴식 중 누운 소 ${x.lieP}% — 편하게 쉬는 우사`})});
   return out.sort((a,b)=>b.pct-a.pct).slice(0,3).map(x=>x.t);
 }
+/* 파리·침파리 현황: 점검표 파리 섹션에서 답한 항목을 모아 판정 */
+function flyBlock(){const mo=+((S.farm.date||"").slice(5,7))||(new Date().getMonth()+1),season=mo>=3&&mo<=11,L=[];let bad=0,warn=0;
+  activeMods().forEach(id=>{const m=MOD[id];m.secs.filter(x=>/파리/.test(x.name)).forEach(sec=>sec.items.forEach(it=>{
+    const FL={fl1:"침파리 (앞다리당)",bf1:"침파리 (앞다리당)",kf1:"침파리 (앞다리당)",cf1:"침파리 (앞다리당)",fl2:"트랩 주간 포획",bf6:"트랩 주간 포획",kf8:"트랩 주간 포획",fl4:"몰림·회피 행동",bf2:"몰림·회피 행동",kf3:"몰림·회피 행동",fl9:"집파리 밀도",fl7:"발생원 관리",fl8:"방제 체계 (3~11월)",bf3:"발생원 방치·방제 미실시",kf4:"발생원 방치·방제 미실시",cf4:"송아지 얼굴·포유 도구 파리",cf2:"송아지방 발생원·방제 미실시"};
+    const q=FL[it.id]||(it.q||"").replace(/^\((흡혈|일반|공통)\)\s*/,"").trim();let st=null,val="";
+    if(m.kind==="judge"){st=status(it);if(st==null||st<0)return;const v=S.val[it.id];val=v!=null&&v!==""?`${v}${it.u?" "+it.u:""}`:(st===2?"양호":st===1?"주의":"문제");st=st===2?0:st===1?1:2}
+    else{const i=obsIdx(it);if(i==null)return;const fv=it.f&&it.f[0]?S.pv[it.f[0][0]]:null;val=fv!=null&&fv!==""?`${fv} ${it.f[0][2]||""}`.trim():it.opts.length===2?(i?"있음":"없음"):(it.opts[i]||[""])[0];st=it.opts.length===2?(i?2:0):i}
+    if(st===2)bad++;else if(st===1)warn++;L.push(`${q} ${val}${/^(양호|주의|문제)$/.test(val)?"":st===2?" ⚠":st===1?" (주의)":""}`)}))});
+  const head=!L.length?(season?"오늘 기록 없음":"방제기(3~11월) 아님"):bad?"방제 강화 필요":warn?"주의":"양호";
+  const act=!L.length?(season?"다음 방문 때 침파리 수(앞다리당)·몰림 행동 꼭 확인":"3월 첫 발생 전 발생원 정리·트랩 설치 준비")
+    :bad||warn?"침파리 앞다리당 2마리 이하 목표 · 다리·배 아래 집중 방제(3~11월, 2~3주 간격) · 급이조 아래 사료 잔재·젖은 깔짚 7~10일마다 제거":"지금 방제 유지 · 트랩 주 1회 확인";
+  return {head,lines:L.slice(0,3),act,why:"침파리는 피를 빨아 소가 몰리고 덜 먹어 유량·증체가 떨어지며, 럼피스킨을 옮깁니다",bad:bad+warn>0}}
 function autoFeedback(){
   const f=S.farm, F=findings(), top=topRec(F), good=strengths(), r=S.opinion.report||{}, N=["①","②","③"];
   const who=f.owner?`${f.owner} 대표님`:(f.name?`${f.name} 대표님`:"대표님");
@@ -1314,14 +1342,14 @@ function autoFeedback(){
   if(top.length){
     t+=`\n▣ 핵심 과제  ${top.map((x,i)=>`${N[i]} ${kwOf(x)[0]}`).join("  ")}\n`;
     top.forEach((x,i)=>{const [cur0,...rest]=x.t.split(" — ");const cur=qBare(cur0).replace(/(을|를)?\s*(하는가|되는가|주는가|지키는가)(\s+\d+\/\d+점)/,"$3");const bm=x.t.match(/우수농장 평균 ([\d.]+)/);
-      const std=(rest.join(" — ")||stdOf(x)||(bm?`우수농장 평균 ${bm[1]}점`:"")).replace(SRCX,""), cz=causeOf(x);
+      let std=(rest.join(" — ")||stdOf(x)||(bm?`우수농장 평균 ${bm[1]}점`:"")).replace(SRCX,"");if(/^(관찰됨|예|있음)$/.test(std.trim()))std="";const cz=causeOf(x);
       t+=`\n${N[i]} ${kwOf(x)[0]} ${x.p===1?"[시급]":"[개선]"}\n   · 현재: ${cur}${std?`\n   · 기준: ${std}`:""}${cz?`\n   · 원인: ${cz}`:""}\n   · 실행: ${actOf(x)}\n`});
   } else t+=`\n▣ 큰 문제 항목이 없습니다. 지금 관리 수준을 유지해 주세요.\n`;
+  {const fb=flyBlock();t+=`\n▣ 파리·침파리 — ${fb.head}\n`+(fb.lines.length?fb.lines.map(x=>`   · ${x}`).join("\n")+"\n":"")+`   · 할 일: ${fb.act}\n`+(fb.bad?`   · 왜: ${fb.why}\n`:"")}
   {const G=gains().filter(x=>!x.sens);if(G.length)t+=`\n▣ 개선하면 얻는 효과\n`+G.slice(0,2).map(x=>`· ${x.t}: ${x.txt}`).join("\n")+(G.some(x=>x.est)?"\n  (추정: 실제 효과는 목장 여건에 따라 다릅니다)":"")+"\n"}
   {const c=compareVisits();if(c&&c.rows.length){const g=cmpPick(c,1,3),b=cmpPick(c,-1,2);
     g.splice(2);b.splice(1);if(g.length||b.length)t+=`\n▣ 지난 방문(${c.date}) 대비\n`+[...g.map(r=>"· 좋아짐: "+cmpLine(r)),...b.map(r=>"· 나빠짐: "+cmpLine(r))].join("\n")+"\n"}}
-  t+=`\n▣ 잘하고 계신 점\n`+(good.length?good.slice(0,3).map(x=>`· ${x}`).join("\n"):"· 다음 방문 때 함께 강점을 찾아보겠습니다");
-  if(f.goal)t+=`\n\n▣ 목표 연결\n· "${f.goal}" — ${top.length?"① 과제부터 실천하시면 가장 빨리 다가갑니다":"현재 관리 수준을 유지하시면 됩니다"}`;
+  t+=`\n▣ 잘하고 계신 점\n`+(good.length?good.slice(0,2).map(x=>`· ${x}`).join("\n"):"· 다음 방문 때 함께 강점을 찾아보겠습니다");
   t+=`\n\n▣ 다음 방문까지\n· ${r.short||(top.length?"①~③ 실천 후 변화를 함께 확인하겠습니다":"현재 상태를 유지해 주세요")}`;
   if(r.next)t+=`\n· 확인할 것: ${r.next}`;
   return t;
@@ -1499,7 +1527,7 @@ function vChk(){
     h+=`<h2>${m.title}</h2><div class="small muted">${m.gradeNote}</div>
     <div class="card" style="margin-top:10px"><div class="row" style="justify-content:space-between"><div>
       ${m.diag?`<div class="mono" style="font-size:26px;font-weight:600">${sc.flag}<span style="font-size:15px"> 건 원인 후보</span></div><div class="small muted">답한 항목 ${sc.done}/${sc.n}</div></div>`:
-      `<div class="mono" style="font-size:26px;font-weight:600">${sc.got}<span style="font-size:15px"> / ${sc.full}점</span> <span class="pill ${sc.pct==null?"na":sc.pct>=m.grade[0]?"good":sc.pct>=m.grade[1]?"warn":"bad"}">${grade(sc.pct,m)}</span></div>
+      `<div class="mono" style="font-size:26px;font-weight:600">${sc.pct??"—"}<span style="font-size:15px"> / 100점</span> <span class="pill ${sc.pct==null?"na":sc.pct>=m.grade[0]?"good":sc.pct>=m.grade[1]?"warn":"bad"}">${grade(sc.pct,m)}</span></div>
       <div class="small muted">입력 ${sc.done}/${sc.n}${sc.done<sc.n?` · 입력한 항목 기준 ${sc.pct??"—"}%`:""}</div></div>`}
       <button class="ghost" data-act="expandAll">${m.secs.some(s=>openSec[m.id+s.code])?"모두 접기":"모두 펼치기"}</button></div></div>`;
     m.secs.forEach(sec=>{const s=pScore(m,sec), open=openSec[m.id+sec.code], obs=sec.items.every(i=>i.obs);
@@ -1692,8 +1720,7 @@ function summaryText(){
   const f=S.farm;
   let s=`[현장점검] ${f.name||""} ${f.date}\n`;
   if(bestFarm().ok&&S.mods.includes("dairy"))s+=`★ 베스트목장 (${bestFarm().items.map(i=>`${i.l} ${i.txt}`).join(", ")})\n`;
-  entered().filter(id=>!MOD[id].diag).forEach(id=>{const m=MOD[id],sc=modScore(id);s+=`· ${m.grp==="dairy"?"낙농 ":""}${m.name} ${sc.label}${m.diag||m.kind==="judge"?"":"점"}${m.diag||m.kind==="judge"?"":` (${grade(sc.pct,m)})`}\n`});
-  {const c=compareVisits();if(c&&c.rows.length){const g=cmpPick(c,1,3),b=cmpPick(c,-1,2);if(g.length||b.length)s+=`\n[지난 방문(${c.date}) 대비]\n`+[...g.map(r=>"▲ "+cmpLine(r)),...b.map(r=>"▼ "+cmpLine(r))].join("\n")+"\n"}}
+  domLines().forEach(d=>{s+=`· ${d.name} ${d.p}점 (${d.gr})\n`});
   s+=`\n${fbText()}`;
   if(S.fb&&S.fb.opinion)s+=`\n\n[평가자 소견]\n${S.fb.opinion}`;
   return s;
@@ -1828,17 +1855,17 @@ function reportHtml(note,full){
   const F=findings(), top=topRec(F), rest=F.filter(x=>!top.includes(x)), f=S.farm, h=herd(), t=thi(), r=S.opinion.report||{};
   const P='style="margin:0 0 8px"', H3='style="font-size:15px;margin:18px 0 6px;color:#16324a"', TD='style="border-bottom:1px solid #d9e0e3;padding:5px 8px;text-align:left"';
   const li=a=>a.map(x=>`<li style="margin-bottom:4px"><b>${esc(x.t)}</b><br><span style="color:#5d6b75">${esc(x.m)} · ${esc(x.a.split(" (기준:")[0])}</span></li>`).join("");
-  let o=`<div style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:640px;color:#16232e;font-size:14px;line-height:1.6">
+  let o=`<div style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:640px;color:#16232e;font-size:14px;line-height:1.5">
   <h2 style="font-size:19px;margin:0 0 4px;color:#16324a">현장점검 결과 · ${esc(f.name||"목장")}</h2>
   <p style="margin:0 0 12px;color:#5d6b75">${esc(f.date)}${f.inspector?` · 점검자 ${esc(f.inspector)}`:""}</p>
   ${(()=>{const b=bestFarm();return b.ok&&S.mods.includes("dairy")?`<div style="background:#e3f2e8;border:1px solid #2e7d4f;border-radius:8px;padding:10px 14px;margin:8px 0 12px;color:#16232e"><b style="color:#2e7d4f;font-size:16px">★ 베스트목장</b><br><span style="font-size:13px">${b.items.map(i=>`${i.l} ${i.txt}`).join(" · ")}<br><span style="color:#5d6b75">기준: ${BEST_STD}</span></span></div>`:""})()}
   ${note?`<p ${P}>${esc(note).replace(/\n/g,"<br>")}</p>`:""}
-  <table style="border-collapse:collapse;width:100%;margin:8px 0">${entered().filter(id=>!MOD[id].diag).map(id=>{const m=MOD[id],sc=modScore(id);return `<tr><td ${TD}>${m.grp==="dairy"?"낙농 ":""}${esc(m.name)}</td><td ${TD}><b>${esc(sc.label)}</b>${m.diag||m.kind==="judge"?"":` · ${esc(grade(sc.pct,m))}`}</td></tr>`}).join("")}</table>
-  <div style="background:#f3f5f4;border-radius:8px;padding:12px 14px;margin-top:12px">${esc(fbText()).replace(/\n/g,"<br>")}</div>`;
-  {const G=gains();if(G.length)o+=`<h3 ${H3}>개선하면 얻는 효과</h3><ul style="padding-left:20px;margin:0">${G.slice(0,3).map(x=>`<li style="margin-bottom:4px"><b>${esc(x.t)}</b> — ${esc(x.txt)}<br><span style="color:#5d6b75;font-size:13px">${esc(x.how)}</span></li>`).join("")}</ul>`;}
-  {const c=compareVisits();if(c&&c.rows.length)o+=`<h3 ${H3}>지난 방문 대비 (${esc(c.date)})</h3><div>${cmpHtml(c,true)}</div>`;}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${domLines().map(d=>`<div style="border:1px solid #d9e0e3;border-radius:8px;padding:8px 14px"><div style="font-size:12px;color:#5d6b75">${esc(d.name)}</div><b style="font-size:22px;color:${d.p>=85?"#2e7d4f":d.p>=70?"#a86b00":"#b3261e"}">${d.p}점</b> <span style="font-size:13px">${esc(d.gr)}</span></div>`).join("")}</div>
+  <div style="background:#f3f5f4;border-radius:8px;padding:10px 14px;margin-top:10px;font-size:13px;line-height:1.45">${esc(fbText()).replace(/\n/g,"<br>")}</div>`;
+  if(full){const G=gains();if(G.length)o+=`<h3 ${H3}>효과 계산 근거</h3><ul style="padding-left:20px;margin:0">${G.slice(0,3).map(x=>`<li style="margin-bottom:4px"><b>${esc(x.t)}</b> — ${esc(x.txt)}<br><span style="color:#5d6b75;font-size:13px">${esc(x.how)}</span></li>`).join("")}</ul>`;
+    const c=compareVisits();if(c&&c.rows.length)o+=`<h3 ${H3}>지난 방문 대비 (${esc(c.date)})</h3><div>${cmpHtml(c,true)}</div>`;}
   if(S.fb&&S.fb.opinion)o+=`<h3 ${H3}>평가자 소견</h3><div style="border-left:3px solid #2f6f8f;padding:4px 12px">${esc(S.fb.opinion).replace(/\n/g,"<br>")}</div>`;
-  if(r.long)o+=`<p style="margin:12px 0 8px"><b>장기 목표</b> ${esc(r.long)}</p>`;
+  if(r.long&&full)o+=`<p style="margin:12px 0 8px"><b>장기 목표</b> ${esc(r.long)}</p>`;
   if(full){
     const info=[];
     if(S.mods.includes("dairy")&&f.milking)info.push(`착유 ${esc(f.milking)}두`+(h.perHead?` · 두당 ${h.perHead} L`:"")+(f.scc?` · 체세포 ${esc(f.scc)}만(${h.sccGrade})`:"")+(f.y305?` · 305일 유량 ${esc(f.y305)} kg`:"")+(f.parity?` · 평균산차 ${esc(f.parity)}산`:"")+(f.ci?` · 분만간격 ${esc(f.ci)}일`:""));
@@ -1901,7 +1928,7 @@ function helpManual(){
   <h3>점검표</h3>
   <ul><li>위쪽 버튼으로 점검표를 바꿉니다. 섹션 제목을 누르면 항목이 펼쳐집니다.</li>
    <li><b>배점형</b> (CCCS, 관리표(종합), 비육우군, 번식우, 송아지): 점수 버튼을 누릅니다. 측정값 칸이 있는 항목은 숫자를 넣으면 원본 감점 규칙대로 <b>자동 점수</b>가 나오고, "직접 점수"를 넣으면 그 값이 우선합니다.</li>
-   <li><b>한우비육 (회사 Beef Walk-through)</b>: ① <b>관리표(종합)</b> 100점으로 농장 전반을 보고 ② <b>비육우군 점검표</b> 120점으로 입식우·육성·큰소·마무리 단계를 봅니다. 관리표에서 매긴 구충·사육밀도·급수기 청결·환기·섭취량 점수는 비육우군 점검표에 자동 선택됩니다. ③ 비육우군 점검표 아래 <b>기초정보(사료 단가)</b>와 <b>우방별 급여량 점검</b>에서 생년월일만 넣으면 월령·출하예정일·표준 대비 체중·급여량·사료비가 계산됩니다(회사 30개월 표준).</li>
+   <li><b>한우비육 (회사 Beef Walk-through)</b>: <b>비육우군 점검표</b> 하나로 입식우·육성·큰소·마무리·사육환경·급여·질병의 핵심 항목만 봅니다(관리표(종합)의 급여 횟수·호흡기·설사도 여기로 옮겼습니다). 점검표 아래 <b>기초정보(사료 단가)</b>와 <b>우방별 급여량 점검</b>에서 생년월일만 넣으면 월령·출하예정일·표준 대비 체중·급여량·사료비가 계산됩니다(회사 30개월 표준).</li>
    <li><b>한우 번식</b>: 번식우 점검표(회사 원본 100점)와 한우송아지 체크리스트를 함께 봅니다. 번식우 점검표의 송아지 항목(입붙임·급수·건초·폐사율)은 송아지 체크리스트를 입력하면 자동 선택됩니다.</li>
    <li><b>사료비 분석</b>: 비육은 우방별 두수·실제 급여량으로 월 사료비와 회사 30개월 표준 대비 차이(월·연), 체중 미달 소의 추가 사료비(추정), 표준 출하두당 사료비를 계산합니다(기초정보 단가). 낙농은 TMR 원물 단가와 원유 단가를 넣으면 두당 사료비, 유사비(우유 1 kg당 사료비), 사료비 공제 소득(IOFC)을 계산합니다.</li>
    <li><b>개선하면 얻는 효과</b>: 리포트·보고서·농가 피드백에 금액으로 표시합니다. 비육 표준 정량 조정 절감액, 체중 미달 소의 추가 사료비(추정), 체세포 1등급 달성 시 경산우 두당 유량 손실 회복액(교재 유량 손실 표 × 원유 단가, 추정), 건물섭취량 부족분을 채울 때의 소득 증가(건물 1 kg당 우유 약 1.5 kg 보수적 환산, 추정), IOFC 두당 1,000원 개선 시 월·연 금액입니다. 원유 단가·TMR 단가·사료 단가를 넣어야 계산됩니다.</li>
@@ -1927,7 +1954,9 @@ function helpManual(){
   <ul><li>리포트의 "점검 기록 저장"을 눌러야 기록 탭에 쌓입니다. 이전 점검을 열어 비교하거나 다시 보낼 수 있습니다.</li>
    <li>기록은 이 기기의 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 <b>백업 파일 저장</b>을 해 두세요.</li></ul>
   <h2 id="h-score">4. 점수와 판정 읽는 법</h2>
-  <ul><li>총점은 점검표마다 다릅니다(CCCS 200, 한우비육 관리표(종합) 100·비육우군 120, 번식우 100, 송아지 200점). 회사 양식 원본 배점을 그대로 씁니다. 같은 내용을 두 번 평가하지 않도록, 개체관찰과 겹치는 점수(CCCS 청결도·찰과상, 번식우 체형·체모, 비육 체모)는 개체관찰 값으로 자동 채점됩니다. 등급은 입력한 항목 만점 대비 비율로 정합니다.</li>
+  <ul><li><b>점검 항목은 핵심만</b>: 목장주가 납득하고 생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 항목만 남겼습니다. 분야별 약 20~25개이며, <b>파리·침파리</b>는 모든 분야에 들어 있습니다.</li>
+   <li><b>점수는 모두 100점 만점</b>: 답한 항목의 만점 대비 비율을 100점으로 환산합니다. 85점 이상 <b>우수</b>, 70점 이상 <b>양호</b>, 그 아래는 <b>개선 필요</b>. 리포트 맨 위에는 분야(낙농·한우비육·한우 번식)별 점수가 하나씩 나옵니다. 개체관찰과 겹치는 점수는 개체관찰 값으로 자동 채점됩니다.</li>
+   <li><b>목장주 보고서는 1장</b>: 분야 점수 → 핵심 과제 3개(현재·기준·할 일) → 파리·침파리 → 개선 효과 → 잘하고 계신 점 → 다음 방문까지. 자세한 근거는 "상세 보고서"로 따로 저장합니다.</li>
    <li>입력하지 않은 항목은 점수 계산에서 빠집니다. 점검표 위의 "입력 N/M"으로 빠진 항목을 확인하세요.</li>
    <li>개선 항목은 <b>우선</b>(빨강: 0점이거나 기준을 크게 벗어남)과 <b>개선</b>(노랑)으로 나뉩니다.</li>
    <li><b>비유 단계 구분</b>(검정기록 활용 교육): 비유초기 0~100일, 비유중기 101~200일, 비유말기 201일 이상. 단계별 두수가 각 30% 내외가 목표이고, 비유말기 비율이 50% 이상이면 유량 생산성이 가장 낮습니다. 비유말기 유단백 3.6% 기준만 파워북의 230일 이상 우군 기준입니다.</li>
