@@ -265,7 +265,7 @@ const BEEF = [
   P("bf2","(흡혈) 몰림·회피 행동이 보이는가",[["아니오",0],["예",0]],"우방 구석·벽에 몰림, 다리 구르기, 꼬리치기 분당 10회 이상",{obs:true,s:"해외 연구"}),
   P("bf3","(공통) 발생원 방치·3~11월 방제 미실시",[["아니오",0],["예",0]],"급이조 아래 사료 잔재, 젖은 깔짚, 분뇨 더미, 고인 물. 7~10일 간격 정리, 3월(파리 첫 발생 전)부터 11월까지 트랩·허가 살충제 방제 여부도 확인",{obs:true,s:"교재"})]},
  {code:"O",name:"질병 징후 관찰 (점수 없음)",items:[
-  P("bo1","비타민A 결핍 징후 (야맹·부종·식욕 저하)",[["없음",0],["관찰됨",0]],"비육중기 비타민A 제한 시 과도한 결핍 주의",{obs:true,s:"문헌"}),
+  P("bo1","비타민A 결핍 징후 (야맹·부종·식욕 저하)",[["없음",0],["관찰됨",0]],"비육중기 비타민A 제한 시 과도한 결핍 주의",{obs:true,s:"문헌",act:"증상 소 즉시 비타민A 보충 · 비타민A 제한 기간·정도 재점검"}),
   P("bo2","고창증·연변 (산독증 의심)",[["없음",0],["관찰됨",0]],"농후사료 급증·볏짚 부족 시 발생. 섭취량 급변 확인",{obs:true,s:"문헌"})]}
 ];
 const BEEF_REC=[["sw","평균 출하체중","kg"],["cw","평균 도체중","kg"],["sm","평균 출하월령","개월"],["q1","1등급 이상","%"],["q1p","1+등급 이상","%"],["yc","육량 C등급","%"]];
@@ -320,7 +320,7 @@ const CALF=[
  {code:"A",name:"분만 환경",items:[P("c1","분만 시 청결한 청소 상태",YN(2)),P("c2","환축우와 완전 격리",YN(2)),P("c3","환기 상태 좋음",YN(2)),P("c4","바닥 건조·청결 (무릎 테스트 통과)",YN(2)),
    P("c5","분만사 면적",[["14㎡/두 이상",2],["11~14㎡",1],["11㎡ 미만",0]])]},
  {code:"B",name:"분만 관찰·배꼽 소독",items:[P("c6","분만 시 관찰 및 관리율",[["90% 이상",5],["75~90%",3],["50~75%",2],["30~50%",1],["30% 미만",0]]),
-   P("c7","7% 요오드 배꼽 침지 (스프레이 안 됨)",[["100%",2],["50~100%",1],["50% 미만",0]])]},
+   P("c7","7% 요오드 배꼽 침지 (스프레이 안 됨)",[["100%",2],["50~100%",1],["50% 미만",0]],"",{act:"분만 직후 7% 요오드에 배꼽 담그기 (스프레이 말고)"})]},
  {code:"C",name:"초유",items:[P("c8","분만 후 첫 초유 섭취 확인",YN(5),"생후 6시간 이내 초유 (동물복지 인증기준)"),P("c9","초유 실패 시 대용초유 3.8 L 급여",YN(5)),P("c10","요네병 양성우 초유 사용 안 함",YN(2)),P("c11","당도계(Brix) 검사",[["검사·기준 이상",2],["미검사",0]],"교재 표기 10% 이상 (일반 양질 초유 기준은 22% 이상)"),
    P("c12","혈청 단백질 분석 (면역 이행)",[["정기",2],["간헐",1],["안 함",0]])]},
  {code:"D",name:"기록·매뉴얼·도구",items:[P("c13","송아지 기록 관리",[["항상",3],["가끔",1],["안 함",0]]),P("c14","농장 관리 매뉴얼",[["출력해 따름",2],["적어만 둠",1],["없음",0]]),
@@ -587,13 +587,12 @@ function std(m){const i=Math.round(m)-STD.m0;if(i<0||i>=STD.wt.length)return nul
 /* 핵심 항목만: 목장주가 납득하고 생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 항목 + 파리·침파리.
    나머지 항목은 화면·점수·리포트에서 빠진다 (저장된 값은 지우지 않음). */
 const CORE=new Set([
- /* 낙농 CCCS */ "s1","s3","s6","s7","s9","s11","s13","s15","s16","s20","s26",
- /* 낙농 사양·환경 */ "e4","fl1","fl4","fl9","fl7","fl8","f4","f5","t4","t8","d4","d5","m6","h3",
- /* 한우비육 */ "g7","g12","g13","bw1","bw3","bw4","bw6","bw7","bw9","bw11","bw12","bw14","bw19","bw20","bw25","bw26","bw28","bw30","bw31","bw34","bf1","bf6","bf2","bf3","bo1",
- /* 한우 번식우 */ "k10","k13","k14","k16","k19","k21","k24","k26","k27","k29","kf1","kf8","kf3","kf4",
- /* 한우 송아지 */ "c4","c7","c8","c16","c17","c22","c28","c31","c37","c38","c39","c51","c52","cf4"]);
+ /* 낙농 */ "s1","s3","s6","s7","s11","s13","s16","e4","t4","t8","d4","d5","m6","fl1","fl4","fl8","fl9",
+ /* 한우비육 */ "bw1","bw3","bw6","bw9","bw12","bw14","bw19","bw20","bw25","bw28","bw30","bw34","g12","bo1","bf1","bf2","bf3",
+ /* 한우 번식우 */ "k10","k13","k14","k16","k19","k21","k29","kf1","kf3","kf4",
+ /* 한우 송아지 */ "c7","c8","c16","c17","c28","c37","c38","c51","cf4"]);
 /* 관리표(종합)의 급여 횟수·호흡기·설사는 비육우군 점검표로 옮김 */
-BEEFG.push({code:"H",name:"급여·질병",items:BMGMT.flatMap(x=>x.items).filter(it=>["g7","g12","g13"].includes(it.id))});
+BEEFG.push({code:"H",name:"질병",items:BMGMT.flatMap(x=>x.items).filter(it=>["g12"].includes(it.id))});
 [CCCS,DFEED,BMGMT,BEEFG,COW,CALF].forEach(A=>{A.forEach(sec=>{sec.items=sec.items.filter(it=>CORE.has(it.id)&&!(A===BMGMT))});for(let i=A.length-1;i>=0;i--)if(!A[i].items.length)A.splice(i,1);A.forEach(sec=>{sec.name=sec.name.replace(/\s*\(\d+\)$/,"")})});
 const MODS=[
  {id:"cccs",grp:"dairy",name:"CCCS",kind:"pts",secs:CCCS,grade:[85,70],title:"착유우 사육환경 지수카드 (CCCS)",gradeNote:"Cow Care and Comfort Scorecard(CCCS) 기준 200점 만점입니다. 원본 215점에서 추가 시설 보너스(5점)와 휴식 공간·착유장과 중복되는 사조 구역 환기(10점), 벙커 사일로 관리(5점)를 빼고, 급수조 관리를 5점에서 10점으로 올려 200점으로 맞췄습니다. 해당없음 항목은 만점으로 처리합니다. 측정값을 넣으면 감점 규칙대로 자동 계산되고, 점수를 직접 넣으면 그 값이 우선합니다. 등급 기준은 원본에 없어 85% 우수, 70% 양호를 참고로 씁니다."},
@@ -639,7 +638,7 @@ const SIGNALS = [
   opts:o([1,2,3,4,5]),bad:(v,g)=>g==="dry"?v<4:v<3,limit:15,limitRef:true,
   targetBy:{heifer:"3",early:"3 (분만 첫 주는 2가 흔함)",late:"3",dry:"4~5",hcow:"3 이상",hgrow:"3 이상",hfat1:"3 이상",hfat2:"3 이상"},
   act:"섭취량 부족 신호: 사료 접근·기호성·음수 점검"},
- {id:"clean",name:"청결지수",groups:[...DG,...HG],how:"젖소는 유방·뒷다리(무릎~발굽), 한우는 체모 상태(오염도). 1 깨끗 / 2 허용 / 3 더러움 / 4 심각 / 5 매우 심각 · 한우는 체모가 더러우면 바닥재 교체(회사 점검표)",
+ {id:"clean",name:"청결지수",groups:HG,how:"젖소는 유방·뒷다리(무릎~발굽), 한우는 체모 상태(오염도). 1 깨끗 / 2 허용 / 3 더러움 / 4 심각 / 5 매우 심각 · 한우는 체모가 더러우면 바닥재 교체(회사 점검표)",
   opts:o([1,2,3,4,5]),bad:v=>v>=3,limit:10,target:"1~2 · 3 이상 10% 이하",
   act:"바닥 깔짚 교체·환기·분뇨 제거. 젖소는 청결지수 1단계 악화 시 체세포 약 5만 증가(미네소타대)"},
  {id:"manure",name:"분변지수",groups:DG,how:"1 물총 설사 / 2 묽어 멀리 튐 / 3 2~3 cm, 발자국 안 남음(이상적) / 4 손가락 높이 이상 / 5 말똥처럼 단단",
@@ -1023,7 +1022,7 @@ function grade(p){ if(p==null)return "—"; return p>=85?"우수":p>=70?"양호"
 /* 분야(낙농·한우비육·한우 번식) 점수: 답한 항목 수로 가중한 100점 환산 */
 function domScore(g){let a=0,w=0;entered().forEach(id=>{const m=MOD[id];if(m.grp!==g||m.diag)return;const sc=modScore(id);if(sc.pct==null)return;a+=sc.pct*sc.done;w+=sc.done});return w?Math.round(a/w):null}
 function domLines(){return GRP.filter(g=>S.mods.includes(g.id)).map(g=>{const p=domScore(g.id);return p==null?null:{name:g.id==="cow"?"한우 번식":g.name,p,gr:grade(p)}}).filter(Boolean)}
-function indFor(g){return SIGNALS.filter(x=>!x.hide&&x.groups.includes(g)).map(x=>x.id==="clean"&&!DG.includes(g)?{...x,name:"체모 상태 (청결)"}:x)}
+function indFor(g){return SIGNALS.filter(x=>!x.hide&&x.groups.includes(g)).map(x=>x.id==="clean"&&!DG.includes(g)?{...x,name:"체모 상태 (청결)",act:"바닥 깔짚 교체·분뇨 제거 · 환기"}:x)}
 /* 지수별 평균 목표 범위 [하한, 상한] · tol: 범위 밖 이만큼까지 주의, 더 벗어나면 불량
    BCS: 파워북 목표(비유초기 2.75~3.25, 피크기 2.0~3.0, 비유후기 3.0~3.5, 분만 전 3.0~4.0)를 우군에 맞춰 적용, 비유중기는 앱 설정
    보행: CowSignals 목표 분포(1:50% 2:30% 3:15% 4:4% 5:1%)의 평균 1.76 → 1.8 이하 / 그 밖의 '이하' 기준은 목표 점수(1~2 등)에서 앱이 정한 값 */
@@ -1178,7 +1177,7 @@ function milkFlags(){
   if(h.raisePct!=null&&h.raisePct>=100&&par!=null&&par>=2.5)out.push({p:2,t:`육성우 비율 ${h.raisePct}% — 100% 이상 (평균산차 ${par}산)`,a:"경제산차 2.5산 이상이면 육성우 판매 검토로 육성 비용 절감 (검정기록 교육)"});
   if(ey!=null&&ey<35)out.push({p:2,t:`비유초기 평균 유량 ${ey} kg — 목표 35 kg 이상`,a:"100일 이내 피크 확인, BCS 확인 후 에너지·착유사료 증량 검토 (검정기록 교육)"});
   if(lt!=null&&lt>40)out.push({p:lt>=50?1:2,t:`비유말기(201일~) 두수 비율 ${lt}% — ${lt>=50?"50% 이상: 유량 생산성 최저":"40% 초과"}`,a:"40% 이하면 유량 생산성 최대. 번식 회전으로 비유초기 소 비율 높이기 (검정기록 교육)"});
-  const d=dmi(); if(d&&d.gap!=null&&d.gap<0)out.push({p:d.gap<-1?1:2,t:`건물 급여 ${d.given} kg — 필요 ${d.need} kg (${d.gap} kg)`,a:"필요건물량 = 유량/3 + 체중×2% + 환경 (파워북). 섭취 제한 요인 제거 또는 배합비 조정"});
+  const d=dmi(); if(d&&d.gap!=null&&d.gap<0)out.push({p:d.gap<-1?1:2,t:`건물 급여 ${d.given} kg — 필요 ${d.need} kg (${d.gap} kg)`,a:"사조 밀어주기 하루 6회 이상 · 잔량 3~5% 남도록 급여량 늘리기"});
   return out;
 }
 function findings(){
@@ -1199,11 +1198,11 @@ function findings(){
     out.push({m:m.name,p:p<=mx*0.2?1:2,src:sec.name,t:`${it.q} ${p}/${mx}점`+(it.bench?` (우수농장 평균 ${it.bench})`:"")+(fv?" — "+fv:""),a:it.act||it.hint||`${sec.name} 점검표 기준에 맞게 개선`});
   })));
   if(on("beef")){const b=beefCost();if(b&&b.std&&b.diff>b.std*0.05)out.push({m:"한우비육",p:2,src:"사료비",t:`월 사료비 표준 대비 +${Math.round(b.diff/10000).toLocaleString()}만 원 (연 약 ${Math.round(b.diff*12/10000).toLocaleString()}만 원)`,a:"과다 급여 우방 정량 조정 · 잔량 확인 · 월 1회 급여량 재점검"});
-    if(b&&b.lag>0&&b.lagN)out.push({m:"한우비육",p:2,src:"사료비",t:`체중 미달 ${b.lagN}두 — 표준 체중까지 두당 추가 사료비 약 ${Math.round(b.lag/b.lagN/10000).toLocaleString()}만 원 (추정)`,a:"섭취량·질병·편차 확인, 육성기 조사료 품질 점검"})}
+    if(b&&b.lag>0&&b.lagN)out.push({m:"한우비육",p:2,src:"사료비",t:`체중 미달 ${b.lagN}두 — 표준 체중까지 두당 추가 사료비 약 ${Math.round(b.lag/b.lagN/10000).toLocaleString()}만 원 (추정)`,a:"미달 우방 섭취량 매일 기록 · 양질 조사료·표준 급여량 맞추기"})}
   if(on("beef")&&activeMods().includes("beef")||on("beef")){
     S.rooms.forEach(r=>{const c=roomCalc(r); if(!c)return; const tag=`${r.name||"우방"} (${Math.round(c.m)}개월, ${c.s.stage})`;
       if(false) out.push({m:"한우비육",p:2,src:"우방별 급여량",t:`${tag} 두당 일 사료비 ${c.cost.toLocaleString()}원 — 프로그램 ${c.s.cost.toLocaleString()}원`,a:"과다 급여 여부 확인 (가격표 기준)"});
-      if(c.wtDev!=null&&c.wtDev<-5) out.push({m:"한우비육",p:c.wtDev<-10?1:2,src:"우방별 급여량",t:`${tag} 체중 ${r.wt} kg — 표준 ${c.s.wt} kg 대비 ${c.wtDev}%`,a:"섭취량·질병·편차 확인, 육성기 조사료 품질 점검"});
+      if(c.wtDev!=null&&c.wtDev<-5) out.push({m:"한우비육",p:c.wtDev<-10?1:2,src:"우방별 급여량",t:`${tag} 체중 ${r.wt} kg — 표준 ${c.s.wt} kg 대비 ${c.wtDev}%`,a:"미달 우방 섭취량 매일 기록 · 양질 조사료·표준 급여량 맞추기"});
       if(c.concPct!=null&&(c.concPct<90||c.concPct>110)) out.push({m:"한우비육",p:2,src:"우방별 급여량",t:`${tag} 배합사료 ${r.conc} kg — 권장 ${c.s.conc} kg의 ${c.concPct}%`,a:"맥스 24개월 프로그램의 90~110% 범위로 조정 (10 kg 초과 급여 금지)"});
       if(c.roughPct!=null&&c.roughPct<80) out.push({m:"한우비육",p:2,src:"우방별 급여량",t:`${tag} 조사료 ${r.rough} kg — 권장 ${c.s.rough} kg의 ${c.roughPct}%`,a:"조사료 부족: 반추위 건강·산독증 위험"});});
     const b=S.rec.beef||{}; if(num(b.q1p)!=null&&num(b.q1p)<60) out.push({m:"한우비육",p:2,src:"출하성적",t:`1+등급 이상 ${b.q1p}%`,a:"도체성적 분석으로 비육 단계별 원인 확인"});
@@ -1213,13 +1212,13 @@ function findings(){
     if(ci!=null&&ci>395) out.push({m:"번식우",p:ci>420?1:2,src:"번식성적",t:`분만간격 ${ci}일`,a:"1년 1산(365~395일) 목표: 분만 후 발정 관찰, 수정 적기, 분만 전후 영양 (문헌)"});
     if(afc!=null&&afc>26) out.push({m:"번식우",p:2,src:"번식성적",t:`초산 분만월령 ${afc}개월`,a:"24~26개월 목표: 육성기 증체·초종부 월령 점검 (문헌)"});
     if(spc!=null&&spc>1.8) out.push({m:"번식우",p:2,src:"번식성적",t:`수태당 종부횟수 ${spc}회`,a:"발정 발견·수정 시기, 체형점수, 미네랄 급여 점검 (문헌)"});
-    const cv=calving(); if(cv!=null&&cv<80) out.push({m:"번식우",p:cv<70?1:2,src:"번식성적",t:`분만율 ${cv}%`,a:"공태우 정리, 번식 관리 강화"});
+    const cv=calving(); if(cv!=null&&cv<80) out.push({m:"번식우",p:cv<70?1:2,src:"번식성적",t:`분만율 ${cv}% — 목표 80% 이상`,a:"분만 후 60일 안에 발정 확인·수정 · 3회 이상 수정 실패 소 도태 검토"});
   }
   visGroups().forEach(g=>{
     const gm=GRP.find(x=>x.id===g.mod).name;
     indFor(g.id).forEach(ind=>{const st=sigStat(g.id,ind); if(!st||st.status==="good")return;
       const t=st.spread?`${ind.name} 평균 ${st.mean.toFixed(2)}은 목표(${st.tgt}) 안이지만 문제 점수 ${st.pct}% (기준 ${ind.limit}% 이하) — 우군 내 편차가 큼 · ${st.n}두`:st.tgt?`${ind.name} 평균 ${st.mean.toFixed(2)} — 목표 ${st.tgt} (${st.dir==="low"?"낮음":"높음"})${st.pct!=null?` · 문제 점수 ${st.pct}%`:""} · ${st.n}두`:`${ind.name} 문제 개체 ${st.pct}% (${st.bad}/${st.n}두, 기준 ${ind.limit}% 이하)`;
-      out.push({m:gm,p:st.status==="bad"?1:2,src:`개체관찰 · ${g.name}`,t,a:ind.act})});
+      out.push({m:gm,p:st.status==="bad"?1:2,src:`개체관찰 · ${g.name}`,t,a:ind.id==="manure"&&st.dir?(st.dir==="high"?"조사료(유효섬유) 보강 · 전분·단백질 과다 점검":"음수량 확인 · 섬유 과다 점검"):ind.act})});
     const c=comfortStat(g.id);
     if(c&&c.lieP!=null&&c.lieP<90) out.push({m:gm,p:c.lieP<80?1:2,src:`개체관찰 · ${g.name}`,t:`휴식 중 누운 소 ${c.lieP}% — 목표 90% 이상`,a:restAct(g.id,c.lieP)});
     if(c&&c.rumi!=null&&c.rumi<70) out.push({m:gm,p:c.rumi<60?1:2,src:`개체관찰 · ${g.name}`,t:`누운 소 중 반추 ${c.rumi}% — 목표 70% 이상 (교재 80%)`,a:"물리적 섬유 부족·선별채식 가능성"});
@@ -1276,10 +1275,10 @@ function qDo(q){return q.replace(/하는가$/,"하기").replace(/되는가$/,"�
 function restAct(g,lieP){if(!DG.includes(g))return "깔짚 보충·건조 · 과밀 우방 재편성 · 바닥 미끄럼 점검";
   /* 국내 낙농은 대부분 깔짚(톱밥) 우사 — 교재 CCCS 기준: 휴식장 두당 8㎡, 분만사 두당 14㎡, 사조 두당 60cm */
   const mo=+((S.farm.date||"").slice(5,7))||(new Date().getMonth()+1),hot=mo>=6&&mo<=10,ar=num((S.pv||{}).s6a),a=[];
-  a.push("깔짚 보충 — 무릎 꿇어 봐서 젖으면 톱밥 추가");
-  if(g==="dry")a.push("분만 앞둔 소 넓게 — 분만사 두당 14㎡ 이상");
-  else a.push(ar!=null&&ar<8?`과밀 해소 — 휴식장 두당 8㎡ 이상 (현재 ${ar}㎡)`:"과밀 해소 — 휴식장 두당 8㎡ 이상");
-  if(lieP<80)a.push("바닥 로터리·교반 — 급수조·사조 주변 젖은 곳 집중");
+  a.push("깔짚 보충(무릎 꿇어 젖으면 톱밥 추가)");
+  if(g==="dry")a.push("분만사 두당 14㎡ 이상");
+  else a.push(ar!=null&&ar<8?`휴식장 두당 8㎡ 이상(현재 ${ar}㎡)`:"휴식장 두당 8㎡ 이상");
+  if(lieP<80)a.push("바닥 로터리·교반(급수조·사조 주변)");
   if(hot)a.push("휴식 구역 송풍·차광");
   return a.join(" · ")}
 function actOf(x){const k0=kwOf(x),k=[k0[0],k0[1],kwAct(x,k0)];let a=(x.a||"").split(" (기준:")[0].replace(SRCX,"").trim();
@@ -1289,7 +1288,7 @@ function actOf(x){const k0=kwOf(x),k=[k0[0],k0[1],kwAct(x,k0)];let a=(x.a||"").s
   if(scored){const q=x.t.replace(/\s*\d+\/\d+점.*$/,"");const good=a&&!/^5 매우 잘함|감점|만점|점검표 기준에 맞게|비워 두면|적용$|^0 |기준|표기|^\S+ \d/.test(a);
     const qa=/는가$/.test(q)?qDo(q):/기$/.test(q)?q+" 실시":/(설치|급여|운영|검사|측정|기록|소독|분석|교체|청소|격리|사용|접종|투여|조치|진단|확인|관리)$/.test(q)?q+"하기":q+" 개선";
     a=good?a:(/ 개선$/.test(qa)&&k[2]&&kwOf(x)===KW.find(z=>z[1].test(x.t))?k[2]:qa)}
-  const txt=a||k[2]||"점검표 기준에 맞게 개선";return txt.split(/,\s*|\s·\s|\s\/\s/).filter(Boolean).slice(0,3).join(" · ")}
+  const txt=a||k[2]||"점검표 기준에 맞게 개선";return txt.split(/,\s*|\s·\s|\s\/\s/).filter(Boolean).slice(0,2).map(z=>z.split(" — ")[0]).join(" · ")}
 function causeOf(x){const m=(x.a||"").match(/^원인 추정:\s*(.*)$/);return m?m[1]:""}
 function stdOf(x){const m=(x.a||"").match(/\(기준:\s*([^)]*)\)/);return m?m[1]:""}
 /* 핵심 과제 우선순위: 시급도(p) → 생산성 영향이 큰 분야 순 */
@@ -1332,24 +1331,24 @@ function flyBlock(){const mo=+((S.farm.date||"").slice(5,7))||(new Date().getMon
     if(st===2)bad++;else if(st===1)warn++;L.push(`${q} ${val}${/^(양호|주의|문제)$/.test(val)?"":st===2?" ⚠":st===1?" (주의)":""}`)}))});
   const head=!L.length?(season?"오늘 기록 없음":"방제기(3~11월) 아님"):bad?"방제 강화 필요":warn?"주의":"양호";
   const act=!L.length?(season?"다음 방문 때 침파리 수(앞다리당)·몰림 행동 꼭 확인":"3월 첫 발생 전 발생원 정리·트랩 설치 준비")
-    :bad||warn?"침파리 앞다리당 2마리 이하 목표 · 다리·배 아래 집중 방제(3~11월, 2~3주 간격) · 급이조 아래 사료 잔재·젖은 깔짚 7~10일마다 제거":"지금 방제 유지 · 트랩 주 1회 확인";
-  return {head,lines:L.slice(0,3),act,why:"침파리는 피를 빨아 소가 몰리고 덜 먹어 유량·증체가 떨어지며, 럼피스킨을 옮깁니다",bad:bad+warn>0}}
+    :bad||warn?"침파리 앞다리당 2마리 이하로 · 다리·배 집중 방제(3~11월) · 사료 잔재·젖은 깔짚 7~10일마다 제거":"지금 방제 유지 · 트랩 주 1회 확인";
+  return {head,lines:L.slice(0,2),act,why:"침파리 → 몰림·섭취 감소 → 유량·증체 저하, 럼피스킨 전파",bad:bad+warn>0}}
 function autoFeedback(){
   const f=S.farm, F=findings(), top=topRec(F), good=strengths(), r=S.opinion.report||{}, N=["①","②","③"];
   const who=f.owner?`${f.owner} 대표님`:(f.name?`${f.name} 대표님`:"대표님");
   const bf=bestFarm(); if(bf.ok&&S.mods.includes("dairy"))good.unshift(`★ 베스트목장 (${BEST_STD}) 모두 충족`);
-  let t=`${who}, 오늘 점검 결과를 핵심만 정리해 드립니다.\n`;
+  let t=`${who}, 오늘 점검 핵심입니다.\n`;
   if(top.length){
-    t+=`\n▣ 핵심 과제  ${top.map((x,i)=>`${N[i]} ${kwOf(x)[0]}`).join("  ")}\n`;
     top.forEach((x,i)=>{const [cur0,...rest]=x.t.split(" — ");const cur=qBare(cur0).replace(/(을|를)?\s*(하는가|되는가|주는가|지키는가)(\s+\d+\/\d+점)/,"$3");const bm=x.t.match(/우수농장 평균 ([\d.]+)/);
-      let std=(rest.join(" — ")||stdOf(x)||(bm?`우수농장 평균 ${bm[1]}점`:"")).replace(SRCX,"");if(/^(관찰됨|예|있음)$/.test(std.trim()))std="";const cz=causeOf(x);
-      t+=`\n${N[i]} ${kwOf(x)[0]} ${x.p===1?"[시급]":"[개선]"}\n   · 현재: ${cur}${std?`\n   · 기준: ${std}`:""}${cz?`\n   · 원인: ${cz}`:""}\n   · 실행: ${actOf(x)}\n`});
+      let std=(rest.join(" — ")||stdOf(x)||(bm?`우수농장 평균 ${bm[1]}점`:"")).replace(SRCX,"");let seen=false;if(/^(관찰됨|예|있음)$/.test(std.trim())){std="";seen=true}const cz=causeOf(x);
+      const cur2=cur.replace(/\s*\([^)]*\)/g,"").replace(/\s*(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)점/,(m,a,b)=>+a===0?" — 안 됨":+a<+b?" — 부족":"");const std2=std.replace(/^(필요|목표|표준)\s*/,"").replace(/^(\S+ \S+) 대비 (-?\d+%)$/,"$1 ($2)").replace(/\s*·\s*문제 점수.*$/,"").replace(/\s*·\s*\d+두$/,"");
+      t+=`\n${N[i]} ${kwOf(x)[0]} ${x.p===1?"[시급]":"[개선]"}\n   · ${cur2}${seen?" — 있음":""}${std2?` → 기준 ${std2}`:""}${cz?`\n   · 원인: ${cz}`:""}\n   · 할 일: ${actOf(x)}\n`});
   } else t+=`\n▣ 큰 문제 항목이 없습니다. 지금 관리 수준을 유지해 주세요.\n`;
   {const fb=flyBlock();t+=`\n▣ 파리·침파리 — ${fb.head}\n`+(fb.lines.length?fb.lines.map(x=>`   · ${x}`).join("\n")+"\n":"")+`   · 할 일: ${fb.act}\n`+(fb.bad?`   · 왜: ${fb.why}\n`:"")}
-  {const G=gains().filter(x=>!x.sens);if(G.length)t+=`\n▣ 개선하면 얻는 효과\n`+G.slice(0,2).map(x=>`· ${x.t}: ${x.txt}`).join("\n")+(G.some(x=>x.est)?"\n  (추정: 실제 효과는 목장 여건에 따라 다릅니다)":"")+"\n"}
+  {const G=gains().filter(x=>!x.sens);if(G.length)t+=`\n▣ 개선하면 얻는 효과\n`+G.slice(0,2).map(x=>`· ${x.t}: ${x.txt}`).join("\n")+"\n"}
   {const c=compareVisits();if(c&&c.rows.length){const g=cmpPick(c,1,3),b=cmpPick(c,-1,2);
-    g.splice(2);b.splice(1);if(g.length||b.length)t+=`\n▣ 지난 방문(${c.date}) 대비\n`+[...g.map(r=>"· 좋아짐: "+cmpLine(r)),...b.map(r=>"· 나빠짐: "+cmpLine(r))].join("\n")+"\n"}}
-  t+=`\n▣ 잘하고 계신 점\n`+(good.length?good.slice(0,2).map(x=>`· ${x}`).join("\n"):"· 다음 방문 때 함께 강점을 찾아보겠습니다");
+    g.splice(1);b.splice(1);if(g.length||b.length)t+=`\n▣ 지난 방문(${c.date}) 대비\n`+[...g.map(r=>"· 좋아짐: "+cmpLine(r)),...b.map(r=>"· 나빠짐: "+cmpLine(r))].join("\n")+"\n"}}
+  t+=`\n▣ 잘하고 계신 점\n`+(good.length?good.slice(0,1).map(x=>`· ${x}`).join("\n"):"· 다음 방문 때 함께 강점을 찾아보겠습니다");
   t+=`\n\n▣ 다음 방문까지\n· ${r.short||(top.length?"①~③ 실천 후 변화를 함께 확인하겠습니다":"현재 상태를 유지해 주세요")}`;
   if(r.next)t+=`\n· 확인할 것: ${r.next}`;
   return t;
@@ -1954,9 +1953,9 @@ function helpManual(){
   <ul><li>리포트의 "점검 기록 저장"을 눌러야 기록 탭에 쌓입니다. 이전 점검을 열어 비교하거나 다시 보낼 수 있습니다.</li>
    <li>기록은 이 기기의 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 <b>백업 파일 저장</b>을 해 두세요.</li></ul>
   <h2 id="h-score">4. 점수와 판정 읽는 법</h2>
-  <ul><li><b>점검 항목은 핵심만</b>: 목장주가 납득하고 생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 항목만 남겼습니다. 분야별 약 20~25개이며, <b>파리·침파리</b>는 모든 분야에 들어 있습니다.</li>
+  <ul><li><b>점검 항목은 핵심만</b>: 목장주가 납득하고 생산성(섭취·유량·증체·번식·폐사)에 직접 영향을 주는 항목만 남겼습니다. 분야별 15개 안팎이며, <b>파리·침파리</b>는 모든 분야에 들어 있습니다.</li>
    <li><b>점수는 모두 100점 만점</b>: 답한 항목의 만점 대비 비율을 100점으로 환산합니다. 85점 이상 <b>우수</b>, 70점 이상 <b>양호</b>, 그 아래는 <b>개선 필요</b>. 리포트 맨 위에는 분야(낙농·한우비육·한우 번식)별 점수가 하나씩 나옵니다. 개체관찰과 겹치는 점수는 개체관찰 값으로 자동 채점됩니다.</li>
-   <li><b>목장주 보고서는 1장</b>: 분야 점수 → 핵심 과제 3개(현재·기준·할 일) → 파리·침파리 → 개선 효과 → 잘하고 계신 점 → 다음 방문까지. 자세한 근거는 "상세 보고서"로 따로 저장합니다.</li>
+   <li><b>목장주 보고서는 1장</b>: 분야 점수 → 핵심 과제 3개(현재 → 기준 한 줄, 할 일 2가지) → 파리·침파리 → 개선 효과 → 잘하고 계신 점 → 다음 방문까지. 자세한 근거는 "상세 보고서"로 따로 저장합니다.</li>
    <li>입력하지 않은 항목은 점수 계산에서 빠집니다. 점검표 위의 "입력 N/M"으로 빠진 항목을 확인하세요.</li>
    <li>개선 항목은 <b>우선</b>(빨강: 0점이거나 기준을 크게 벗어남)과 <b>개선</b>(노랑)으로 나뉩니다.</li>
    <li><b>비유 단계 구분</b>(검정기록 활용 교육): 비유초기 0~100일, 비유중기 101~200일, 비유말기 201일 이상. 단계별 두수가 각 30% 내외가 목표이고, 비유말기 비율이 50% 이상이면 유량 생산성이 가장 낮습니다. 비유말기 유단백 3.6% 기준만 파워북의 230일 이상 우군 기준입니다.</li>
