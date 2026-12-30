@@ -17,6 +17,15 @@ set -a; . /etc/smxmon/env; set +a
 exec nice -n 10 runuser -u smxmon -- /opt/smxmon/venv/bin/python -m smxmon.cloud validate "$@"
 SH
 chmod 755 /usr/local/bin/smxmon-validate
+cat > /usr/local/bin/smxmon-vaccine <<'SH'
+#!/usr/bin/env bash
+# 구제역 백신 전후 자료 추출 — 사용법: sudo smxmon-vaccine 목장=접종일 ... (예: 가나=2026-12-01) [--before 7 --after 14]
+[ "$(id -u)" = 0 ] || { echo "sudo smxmon-vaccine 로 실행하세요"; exit 1; }
+cd /opt/smxmon/app/smaxtec_monitor
+set -a; . /etc/smxmon/env; set +a
+exec runuser -u smxmon -- /opt/smxmon/venv/bin/python tools/vaccine_export.py "$@"
+SH
+chmod 755 /usr/local/bin/smxmon-vaccine
 cat > /usr/local/bin/smxmon-rebuild <<'SH'
 #!/usr/bin/env bash
 # 화면만 다시 만들기 — smaXtec 접속 없이 저장된 데이터로 모든 계정 앱 화면·리포트 재생성. 사용법: sudo smxmon-rebuild
