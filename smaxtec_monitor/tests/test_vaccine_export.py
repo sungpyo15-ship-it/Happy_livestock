@@ -57,3 +57,16 @@ def test_vaccine_export(tmp_path):
     assert s["회복 일수"] == 3 and s["체온최고 접종 후 최고"] == 39.8 and s["체온최고 최고일(+일)"] == 0
     assert s["건강알림 두수/일 전"] == 0.0 and s["건강알림 두수/일 후7일"] == round(3 / 7, 1) and s["자료 빠진 날"] == 0
     assert vx.parse_pairs(["가나=2026-12-01"]) == [("가나", date(2026, 12, 1))]
+
+
+def test_vaccine_export_skips_login_failure(tmp_path):
+    class Bad(API):
+        def list_groups(self, fid):
+            raise RuntimeError("401")
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE alerts (farm_id, animal_id, alert_type, occurred_at)")
+    good = Fetcher(API(), XStore(tmp_path / "x.db"), today=date(2026, 12, 1))
+    bad = Fetcher(Bad(), XStore(tmp_path / "y.db"), today=date(2026, 12, 1))
+    res = {"가나": (bad, conn, "f9", "가나목장"), "다라": (good, conn, "f1", "다라목장")}
+    rows, summ = vx.export([("가나", VD), ("다라", VD)], lambda k: res[k], {"TEMP_HIGH"})
+    assert summ[0]["오류"] and summ[1]["목장"] == "다라목장" and rows

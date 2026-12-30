@@ -54,6 +54,14 @@ def export(pairs: list[tuple[str, date]], resolve: Callable[[str], tuple[Any, sq
     for key, vd in pairs:
         fx, conn, fid, fname = resolve(key)
         d0, d1 = vd - timedelta(days=before), vd + timedelta(days=after)
+        try:
+            fx.groups(fid)
+        except Exception as e:  # noqa: BLE001 — 로그인 실패 등: 이 목장만 건너뜀
+            who = getattr(fx, "account", "")
+            print(f"[건너뜀] {fname}: smaXtec 연결 실패{f'(계정 {who})' if who else ''} — {type(e).__name__}. "
+                  "비밀번호를 바꿨다면 목장 모니터 앱에서 로그아웃 후 새 비밀번호로 다시 로그인하세요.")
+            summ.append({"목장": fname, "접종일": str(vd), "오류": "smaXtec 로그인 실패"})
+            continue
         gs = sorted([g for g in fx.groups(fid) if len(g["animal_ids"]) >= 3], key=lambda g: -len(g["animal_ids"]))
         lact = [g for g in gs if "착유" in (g["name"] or "")] or gs[:1]
         al = alert_counts(conn, fid, d0, d1, health_codes)
@@ -163,6 +171,7 @@ def main(argv=None) -> int:
                         conn.close()
                         continue
                     cache[u.uid] = Fetcher(SmaxtecAPI(s), xs, s.timezone)
+                    cache[u.uid].account = u.username
                 return cache[u.uid], conn, hit[0][0], hit[0][1]
             if len(hit) > 1:
                 sys.exit(f"'{key}' 이(가) 여러 목장에 해당: {', '.join(r[1] for r in hit[:5])} → 더 길게 적어 주세요")
@@ -177,9 +186,10 @@ def main(argv=None) -> int:
         f.write("\t".join(COLS) + "\n")
         f.writelines("\t".join(fmt(v) for v in r) + "\n" for r in rows)
         f.write("\n[요약 — 착유 우군 두수 가중, 회복 = 접종 전 평균의 97% 이상 회복한 첫날]\n")
-        if summ:
-            f.write("\t".join(summ[0]) + "\n")
-            f.writelines("\t".join(fmt(v) for v in s.values()) + "\n" for s in summ)
+        ok = [s for s in summ if "오류" not in s]
+        if ok:
+            f.write("\t".join(ok[0]) + "\n")
+            f.writelines("\t".join(fmt(v) for v in s.values()) + "\n" for s in ok)
     print("=== 구제역 백신 전후 요약 (착유 우군 두수 가중) ===")
     for s in summ:
         print("\t".join(f"{k}={fmt(v)}" for k, v in s.items()))
