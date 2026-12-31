@@ -108,6 +108,35 @@ OnCalendar=*-*-* $t
 WantedBy=timers.target
 UNIT
 done
+# 매월 행동 자료 자동 추출 (매월 2일 01:20, 최근 60일 → exports/월별행동/) — smaXtec 행동 KPI 는 약 90일만 보관
+cat > /etc/systemd/system/smxmon-monthly.service <<UNIT
+[Unit]
+Description=smaXtec 월별 행동 자료 추출
+After=network-online.target
+[Service]
+Type=oneshot
+User=smxmon
+WorkingDirectory=/opt/smxmon/app/smaxtec_monitor
+EnvironmentFile=/etc/smxmon/env
+Environment=SMX_QUIET=1
+ExecStart=/opt/smxmon/venv/bin/python tools/weather_export.py --monthly
+TimeoutStartSec=3h
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/smxmon
+UNIT
+cat > /etc/systemd/system/smxmon-monthly.timer <<UNIT
+[Unit]
+Description=smaXtec 월별 행동 자료 추출 (매월 2일 01:20)
+[Timer]
+OnCalendar=*-*-02 01:20:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
 cat > /etc/systemd/system/smxmon-backup.service <<UNIT
 [Unit]
 Description=smaXtec monitor daily backup
@@ -126,7 +155,7 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now smxmon-backup.timer smxmon-dispatch-am.timer smxmon-dispatch-pm.timer smxmon-heat.timer >/dev/null 2>&1
+systemctl enable --now smxmon-backup.timer smxmon-dispatch-am.timer smxmon-dispatch-pm.timer smxmon-heat.timer smxmon-monthly.timer >/dev/null 2>&1
 if ! ls /var/backups/smxmon/smxmon_*.tar.gz >/dev/null 2>&1; then
   echo "첫 백업 실행..."; /usr/local/bin/smxmon-backup || echo "  ⚠ 첫 백업 실패 — sudo smxmon-backup 으로 다시 확인"
 fi

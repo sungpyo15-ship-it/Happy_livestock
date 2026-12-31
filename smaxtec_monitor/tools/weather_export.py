@@ -4,6 +4,7 @@
   sudo smxmon-weather                         # 모든 목장, 기본 기간(2025-12-01 ~ 어제)
   sudo smxmon-weather --start 2026-06-01 --end 2026-09-30
   sudo smxmon-weather 가나 다라               # 이름 일부로 목장 골라서
+  sudo smxmon-weather --monthly               # 매월 자동 추출(타이머용): 최근 60일 → 월별 파일 + 누적 파일에 합치기
 
 출력:
   1) 화면: 목장별 착유두수·자료 있는 날 수
@@ -156,13 +157,45 @@ def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_cod
     return rows, summ
 
 
+MONTHLY_DAYS = 60   # smaXtec 행동 KPI 는 최근 약 90일만 제공 → 매월 60일씩 받아 겹치게 쌓는다
+
+
+def merge_tsv(cum: Path, new: Path) -> int:
+    """누적 파일에 새 추출을 합친다. (목장, 날짜)가 같으면 새 값으로 바꾼다. 합친 뒤 줄 수 반환."""
+    def read(p: Path) -> dict[tuple[str, str], list[str]]:
+        if not p.exists():
+            return {}
+        with open(p, encoding="utf-8-sig") as f:
+            head = f.readline().rstrip("\n").split("\t")
+            out = {}
+            for line in f:
+                v = line.rstrip("\n").split("\t")
+                if len(v) < 2:
+                    continue
+                r = dict(zip(head, v))
+                out[(r.get("목장", ""), r.get("날짜", ""))] = [r.get(c, "") for c in COLS]
+            return out
+    rows = read(cum)
+    rows.update(read(new))
+    tmp = cum.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8-sig") as f:
+        f.write("\t".join(COLS) + "\n")
+        f.writelines("\t".join(rows[k]) + "\n" for k in sorted(rows))
+    tmp.replace(cum)
+    return len(rows)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="계절 분석용 착유 우군 자료 추출")
     ap.add_argument("names", nargs="*", help="목장 이름 일부 (비우면 전체)")
     ap.add_argument("--start", default="2025-12-01")
     ap.add_argument("--end", default="")
     ap.add_argument("--out", default="")
+    ap.add_argument("--monthly", action="store_true", help=f"최근 {MONTHLY_DAYS}일 추출 → 월별행동/ 폴더에 저장하고 누적 파일에 합침")
     a = ap.parse_args(argv)
+    if a.monthly:
+        a.start = str(date.today() - timedelta(days=MONTHLY_DAYS))
+        a.end = ""
     d0 = datetime.strptime(a.start, "%Y-%m-%d").date()
     d1 = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else date.today() - timedelta(days=1)
 
@@ -213,7 +246,13 @@ def main(argv=None) -> int:
                 yield fx, conn, fid, name
 
     rows, summ = export(farms(), health, d0, d1)
-    out = Path(a.out) if a.out else store.root / "exports" / f"계절추출_{datetime.now():%Y%m%d_%H%M}.tsv"
+    mdir = store.root / "exports" / "월별행동"
+    if a.out:
+        out = Path(a.out)
+    elif a.monthly:
+        out = mdir / f"행동_{d1:%Y%m}.tsv"
+    else:
+        out = store.root / "exports" / f"계절추출_{datetime.now():%Y%m%d_%H%M}.tsv"
     out.parent.mkdir(parents=True, exist_ok=True)
     fmt = lambda v: "" if v is None else str(v)  # noqa: E731
     with open(out, "w", encoding="utf-8-sig") as f:
@@ -228,6 +267,9 @@ def main(argv=None) -> int:
         l = locs.get(s["목장"], {})
         print("\t".join(f"{k}={fmt(v)}" for k, v in s.items()) + "\t위치=" + (" | ".join(l.values()) or "(없음)"))
     print(f"\n목장·날짜별 값: {out}  ({len(rows)}줄)")
+    if a.monthly:
+        n = merge_tsv(mdir / "행동누적.tsv", out)
+        print(f"누적 파일: {mdir / '행동누적.tsv'}  ({n}줄)")
     return 0
 
 

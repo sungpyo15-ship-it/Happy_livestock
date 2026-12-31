@@ -79,3 +79,20 @@ def test_weather_export(tmp_path):
 def test_location():
     meta = {"name": "가나", "address": {"city": "논산시", "zip": "33000"}, "timezone": "Asia/Seoul", "geo": [127.1, 36.2]}
     assert wx.location(meta) == {"address.city": "논산시", "address.zip": "33000", "geo.0": "127.1", "geo.1": "36.2"}
+
+
+def test_merge_tsv_dedupes_and_keeps_newer(tmp_path):
+    cols = wx.COLS
+    def write(p, rows):
+        with open(p, "w", encoding="utf-8-sig") as f:
+            f.write("\t".join(cols) + "\n")
+            for r in rows:
+                f.write("\t".join(r + [""] * (len(cols) - len(r))) + "\n")
+    cum, new = tmp_path / "cum.tsv", tmp_path / "new.tsv"
+    write(cum, [["가목장", "2026-10-01", "40", "500"], ["가목장", "2026-10-02", "40", "501"]])
+    write(new, [["가목장", "2026-10-02", "40", "510"], ["가목장", "2026-10-03", "40", "520"]])
+    assert wx.merge_tsv(cum, new) == 3
+    lines = cum.read_text(encoding="utf-8-sig").splitlines()
+    assert lines[0].split("\t") == cols
+    assert [l.split("\t")[1:4:2] for l in lines[1:]] == [["2026-10-01", "500"], ["2026-10-02", "510"], ["2026-10-03", "520"]]
+    assert wx.merge_tsv(cum, new) == 3          # 다시 합쳐도 중복 없음
