@@ -29,6 +29,27 @@ COLS = ["목장", "날짜", "착유 두수", "반추(분)", "체온 평균", "�
         "건강알림 두수", "체온상승 두수", "반추감소 두수"]
 KEYS = ("rum", "temp", "temp_max", "water", "act")
 PAUSE = 2.0   # 우군 사이 쉬는 초
+LOC_KEYS = ("address", "street", "city", "town", "zip", "postal", "region", "state", "province", "district",
+            "country", "location", "geo", "lat", "lon", "lng", "coordinates")
+
+
+def location(meta: Any, prefix: str = "") -> dict[str, str]:
+    """smaXtec 목장 정보에서 위치로 보이는 값만 골라 {키: 값} (중첩은 a.b 로)."""
+    out: dict[str, str] = {}
+    if isinstance(meta, dict):
+        for k, v in meta.items():
+            key = f"{prefix}{k}"
+            if isinstance(v, (dict, list)):
+                out.update(location(v, key + "."))
+            elif v not in (None, "") and any(t in key.lower() for t in LOC_KEYS):
+                out[key] = str(v)
+    elif isinstance(meta, list):
+        for i, v in enumerate(meta[:3]):
+            if isinstance(v, (dict, list)):
+                out.update(location(v, f"{prefix}{i}."))
+            elif v not in (None, "") and any(t in prefix.lower() for t in LOC_KEYS):
+                out[f"{prefix}{i}"] = str(v)
+    return out
 
 
 def lactating(groups: list[dict]) -> list[dict]:
@@ -112,6 +133,8 @@ def main(argv=None) -> int:
     health = set(AlertTypeMapper(load_toml("alert_types.toml")).codes("health"))
     xs = XStore(store.root / "xtrial.db")
     users = sorted(store.users(), key=lambda u: u.username != store.admin)     # 관리자 계정 먼저
+    locs: dict[str, dict[str, str]] = {}
+    keys_shown: list[int] = []
 
     def farms():
         seen: set[str] = set()
@@ -127,9 +150,20 @@ def main(argv=None) -> int:
             s = user_settings(base, store, u.uid)
             if s is None:
                 continue
-            fx = Fetcher(SmaxtecAPI(s), xs, s.timezone)
+            api = SmaxtecAPI(s)
+            fx = Fetcher(api, xs, s.timezone)
+            try:
+                api.list_farms()
+                meta = getattr(api, "org_meta", {}) or {}
+            except Exception as e:  # noqa: BLE001
+                print(f"[위치 못 읽음] 계정 {u.username}: {type(e).__name__}")
+                meta = {}
             for fid, name in hit:
                 seen.add(fid)
+                locs[name] = location(meta.get(fid, {}))
+                if not keys_shown and meta.get(fid):
+                    print("  (smaXtec 목장 정보 항목: " + ", ".join(sorted(meta[fid]))[:300] + ")")
+                    keys_shown.append(1)
                 print(f"… {name}", flush=True)
                 yield fx, conn, fid, name
 
@@ -140,9 +174,14 @@ def main(argv=None) -> int:
     with open(out, "w", encoding="utf-8-sig") as f:
         f.write("\t".join(COLS) + "\n")
         f.writelines("\t".join(fmt(v) for v in r) + "\n" for r in rows)
+    loc_out = out.with_name(out.stem + "_위치.tsv")
+    with open(loc_out, "w", encoding="utf-8-sig") as f:
+        f.write("목장\t위치 정보\n")
+        f.writelines(f"{n}\t{' | '.join(f'{k}={v}' for k, v in l.items())}\n" for n, l in locs.items())
     print(f"\n=== 목장별 ({d0} ~ {d1}) ===")
     for s in summ:
-        print("\t".join(f"{k}={fmt(v)}" for k, v in s.items()))
+        l = locs.get(s["목장"], {})
+        print("\t".join(f"{k}={fmt(v)}" for k, v in s.items()) + "\t위치=" + (" | ".join(l.values()) or "(없음)"))
     print(f"\n목장·날짜별 값: {out}  ({len(rows)}줄)")
     return 0
 

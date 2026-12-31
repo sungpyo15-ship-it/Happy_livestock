@@ -57,3 +57,8 @@ def test_weather_export(tmp_path):
     r = rows[0]
     assert r[:4] == ["가나목장", str(D0), 9, 480.0] and r[5] == 39.6 and r[8:] == [2, 1, 1]
     assert rows[1][8:] == [0, 0, 0] and summ[1]["착유 두수"] == 9 and summ[1]["자료 있는 날"] == 10
+
+
+def test_location():
+    meta = {"name": "가나", "address": {"city": "논산시", "zip": "33000"}, "timezone": "Asia/Seoul", "geo": [127.1, 36.2]}
+    assert wx.location(meta) == {"address.city": "논산시", "address.zip": "33000", "geo.0": "127.1", "geo.1": "36.2"}
