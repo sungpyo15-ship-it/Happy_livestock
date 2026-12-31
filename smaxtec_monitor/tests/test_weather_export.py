@@ -40,6 +40,18 @@ class API:
         return [{"metric": m, "unit": "°C" if m == "temp" else "", "data": v} for m, v in pts.items() if v]
 
 
+    def group_behaviour(self, org_id, group_ids, start, end):
+        out = {}
+        for g in group_ids:
+            vals, d = [], date.fromisoformat(start)
+            while d <= date.fromisoformat(end):
+                vals.append({"date": str(d), "standing_mean": {"current": 600 if g == "g1" else 720},
+                             "lying_mean": {"current": 700}, "moving_mean": {"current": 60}, "peak_lying_sync_mean": {"current": 0.5}})
+                d += timedelta(days=1)
+            out[g] = vals
+        return out
+
+
 class Broken:
     def list_groups(self, fid):
         raise RuntimeError("401")
@@ -59,8 +71,9 @@ def test_weather_export(tmp_path):
     assert len(long_rows) == 70                                        # 30일씩 나눠 조회해도 빠짐없이
     assert len(rows) == 10 and summ[0] == {"목장": "다라목장", "오류": "RuntimeError"}
     r = rows[0]
-    assert r[:4] == ["가나목장", str(D0), 9, 480.0] and r[5] == 39.6 and r[8:] == [2, 1, 1]
-    assert rows[1][8:] == [0, 0, 0] and summ[1]["착유 두수"] == 9 and summ[1]["자료 있는 날"] == 10
+    assert r[:4] == ["가나목장", str(D0), 9, 480.0] and r[5] == 39.6 and r[-3:] == [2, 1, 1]
+    assert r[8:12] == [60.0, 640.0, 700.0, 0.5]                        # 서있기 6두 600 + 3두 720 → 640
+    assert rows[1][-3:] == [0, 0, 0] and summ[1]["착유 두수"] == 9 and summ[1]["자료 있는 날"] == 10
 
 
 def test_location():

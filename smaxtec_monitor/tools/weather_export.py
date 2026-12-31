@@ -26,8 +26,10 @@ from typing import Any, Callable, Iterable
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 COLS = ["목장", "날짜", "착유 두수", "반추(분)", "체온 평균", "체온 하루최고", "음수", "활동",
+        "움직임(분)", "서있기(분)", "누워있기(분)", "동시누움(0~1)",
         "건강알림 두수", "체온상승 두수", "반추감소 두수"]
-KEYS = ("rum", "temp", "temp_max", "water", "act")
+KEYS = ("rum", "temp", "temp_max", "water", "act", "moving", "standing", "lying", "lying_sync")
+BEH = {"moving_mean": "moving", "standing_mean": "standing", "lying_mean": "lying", "peak_lying_sync_mean": "lying_sync"}
 PAUSE = 2.0   # 조회 묶음 사이 쉬는 초
 CHUNK = 30    # smaXtec 은 긴 기간을 한 번에 주지 않음(HTTP 422) → 30일씩 나눠 조회
 LOC_KEYS = ("address", "street", "city", "town", "zip", "postal", "region", "state", "province", "district",
@@ -77,6 +79,35 @@ def alert_counts(conn: sqlite3.Connection, farm_id: str, d0: date, d1: date, hea
     return {d: [len(x) for x in s] for d, s in sets.items()}
 
 
+def behaviour(fx: Any, fid: str, lact: list[dict], per: list[tuple[int, dict]], d0: date, d1: date,
+              pause: float, sleep: Callable[[float], None]) -> None:
+    """우군 행동 KPI(움직임·서있기·누워있기 분/일, 동시누움 비율) — 30일씩, 목장당 한 번에 여러 우군. 실패해도 계속."""
+    api = getattr(fx, "api", None)
+    if api is None or not hasattr(api, "group_behaviour"):
+        return
+    idx = {g["id"]: i for i, g in enumerate(lact)}
+    c0 = d0
+    while c0 <= d1:
+        c1 = min(d1, c0 + timedelta(days=CHUNK - 1))
+        try:
+            res = fx._call(api.group_behaviour, fid, list(idx), str(c0), str(c1)) or {}
+        except Exception as e:  # noqa: BLE001
+            print(f"  행동 KPI 조회 실패 {c0}~{c1}: {type(e).__name__}")
+            res = {}
+        for gid, values in res.items():
+            if gid not in idx:
+                continue
+            data = per[idx[gid]][1]
+            for day in values or []:
+                for api_key, key in BEH.items():
+                    v = day.get(api_key)
+                    cur = v.get("current") if isinstance(v, dict) else None
+                    if cur is not None and day.get("date"):
+                        data.setdefault(key, {})[str(day["date"])[:10]] = float(cur)
+        sleep(pause)
+        c0 = c1 + timedelta(days=1)
+
+
 def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_codes: set[str], d0: date, d1: date,
            pause: float = PAUSE, sleep: Callable[[float], None] = time.sleep) -> tuple[list[list[Any]], list[dict[str, Any]]]:
     """farms = [(Fetcher, 수집DB, farm_id, 목장 이름)]. 반환 (목장·날짜별 행, 목장별 요약)."""
@@ -99,6 +130,7 @@ def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_cod
                         sleep(pause)
                     c0 = c1 + timedelta(days=1)
                 per.append((len(g["animal_ids"]), data))
+            behaviour(fx, fid, lact, per, d0, d1, pause, sleep)
         except Exception as e:  # noqa: BLE001 — 로그인 실패·조회 한도 등: 이 목장만 건너뜀
             print(f"[건너뜀] {fname}: {type(e).__name__} {str(e)[:80]}")
             summ.append({"목장": fname, "오류": type(e).__name__})
@@ -112,7 +144,7 @@ def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_cod
                 xs = [(n, data.get(k, {}).get(d)) for n, data in per]
                 xs = [(n, x) for n, x in xs if x is not None]
                 v = sum(n * x for n, x in xs) / sum(n for n, _ in xs) if xs else None
-                vals.append(None if v is None else round(v, 2 if k.startswith("temp") else 1))
+                vals.append(None if v is None else round(v, 3 if k == "lying_sync" else 2 if k.startswith("temp") else 1))
             if all(v is None for v in vals):
                 continue
             ok += 1
