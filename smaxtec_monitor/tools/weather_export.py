@@ -1,0 +1,152 @@
+"""계절(고온·한파·환절기) 분석용 자료 추출 (앱 기능 아님 — 서버에서 한 번 실행하는 도구).
+
+사용 (서버):
+  sudo smxmon-weather                         # 모든 목장, 기본 기간(2025-12-01 ~ 어제)
+  sudo smxmon-weather --start 2026-06-01 --end 2026-09-30
+  sudo smxmon-weather 가나 다라               # 이름 일부로 목장 골라서
+
+출력:
+  1) 화면: 목장별 착유두수·자료 있는 날 수
+  2) 파일: /var/lib/smxmon/exports/계절추출_YYYYMMDD_HHMM.tsv — 목장·날짜별 착유 우군(두수 가중) 값
+
+자료: smaXtec 우군 일평균(앱 '우군 그래프'와 같은 값, 받은 값은 xtrial.db 에 저장되어 다시 실행하면 빠름),
+건강알림 = 수집 DB(개체 기준 두수). 과도한 접속을 막으려고 우군마다 쉬었다가 조회한다.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sqlite3
+import sys
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+COLS = ["목장", "날짜", "착유 두수", "반추(분)", "체온 평균", "체온 하루최고", "음수", "활동",
+        "건강알림 두수", "체온상승 두수", "반추감소 두수"]
+KEYS = ("rum", "temp", "temp_max", "water", "act")
+PAUSE = 2.0   # 우군 사이 쉬는 초
+
+
+def lactating(groups: list[dict]) -> list[dict]:
+    gs = sorted([g for g in groups if len(g["animal_ids"]) >= 3], key=lambda g: -len(g["animal_ids"]))
+    return [g for g in gs if "착유" in (g["name"] or "")] or gs[:1]
+
+
+def alert_counts(conn: sqlite3.Connection, farm_id: str, d0: date, d1: date, health_codes: set[str]) -> dict[str, list[int]]:
+    """{날짜: [건강알림, 체온상승, 반추감소]} 두수 — 같은 소 여러 번은 1두."""
+    try:
+        rows = conn.execute("SELECT substr(occurred_at,1,10), animal_id, alert_type FROM alerts WHERE farm_id=? "
+                            "AND occurred_at >= ? AND occurred_at < ?", (farm_id, str(d0), str(d1 + timedelta(days=1)))).fetchall()
+    except sqlite3.Error:
+        return {}
+    sets: dict[str, list[set]] = {}
+    for d, a, t in rows:
+        s = sets.setdefault(d, [set(), set(), set()])
+        if t in health_codes:
+            s[0].add(a)
+        if t == "TEMP_HIGH":
+            s[1].add(a)
+        if t == "RUMINATION_DROP":
+            s[2].add(a)
+    return {d: [len(x) for x in s] for d, s in sets.items()}
+
+
+def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_codes: set[str], d0: date, d1: date,
+           pause: float = PAUSE, sleep: Callable[[float], None] = time.sleep) -> tuple[list[list[Any]], list[dict[str, Any]]]:
+    """farms = [(Fetcher, 수집DB, farm_id, 목장 이름)]. 반환 (목장·날짜별 행, 목장별 요약)."""
+    rows: list[list[Any]] = []
+    summ: list[dict[str, Any]] = []
+    for fx, conn, fid, fname in farms:
+        fx.calls = 0                                   # 조회 한도는 목장마다
+        try:
+            lact = lactating(fx.groups(fid))
+            per: list[tuple[int, dict]] = []
+            for g in lact:
+                per.append((len(g["animal_ids"]), fx.daily("groups", g["id"], d0, d1)))
+                sleep(pause)
+        except Exception as e:  # noqa: BLE001 — 로그인 실패·조회 한도 등: 이 목장만 건너뜀
+            print(f"[건너뜀] {fname}: {type(e).__name__} {str(e)[:80]}")
+            summ.append({"목장": fname, "오류": type(e).__name__})
+            continue
+        al = alert_counts(conn, fid, d0, d1, health_codes)
+        herd, ok = sum(n for n, _ in per), 0
+        for i in range((d1 - d0).days + 1):
+            d = str(d0 + timedelta(days=i))
+            vals = []
+            for k in KEYS:
+                xs = [(n, data.get(k, {}).get(d)) for n, data in per]
+                xs = [(n, x) for n, x in xs if x is not None]
+                v = sum(n * x for n, x in xs) / sum(n for n, _ in xs) if xs else None
+                vals.append(None if v is None else round(v, 2 if k.startswith("temp") else 1))
+            if all(v is None for v in vals):
+                continue
+            ok += 1
+            rows.append([fname, d, herd, *vals, *al.get(d, [0, 0, 0])])
+        summ.append({"목장": fname, "착유 우군": ", ".join(g["name"] or g["id"] for g in lact), "착유 두수": herd, "자료 있는 날": ok})
+    return rows, summ
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="계절 분석용 착유 우군 자료 추출")
+    ap.add_argument("names", nargs="*", help="목장 이름 일부 (비우면 전체)")
+    ap.add_argument("--start", default="2025-12-01")
+    ap.add_argument("--end", default="")
+    ap.add_argument("--out", default="")
+    a = ap.parse_args(argv)
+    d0 = datetime.strptime(a.start, "%Y-%m-%d").date()
+    d1 = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else date.today() - timedelta(days=1)
+
+    from smxmon.api_client import SmaxtecAPI
+    from smxmon.cloud.__main__ import _base, _store
+    from smxmon.cloud.jobs import user_settings
+    from smxmon.config import load_toml
+    from smxmon.normalize import AlertTypeMapper
+    from smxmon.xtrial.fetch import Fetcher
+    from smxmon.xtrial.store import XStore
+
+    store, base = _store(), _base()
+    health = set(AlertTypeMapper(load_toml("alert_types.toml")).codes("health"))
+    xs = XStore(store.root / "xtrial.db")
+    users = sorted(store.users(), key=lambda u: u.username != store.admin)     # 관리자 계정 먼저
+
+    def farms():
+        seen: set[str] = set()
+        for u in users:
+            p = store.user_dir(u.uid) / "data" / "smaxtec.db"
+            if not p.exists():
+                continue
+            conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            hit = [r for r in conn.execute("SELECT farm_id, name FROM farms ORDER BY name").fetchall()
+                   if r[0] not in seen and (not a.names or any(k in r[1] for k in a.names))]
+            if not hit:
+                continue
+            s = user_settings(base, store, u.uid)
+            if s is None:
+                continue
+            fx = Fetcher(SmaxtecAPI(s), xs, s.timezone)
+            for fid, name in hit:
+                seen.add(fid)
+                print(f"… {name}", flush=True)
+                yield fx, conn, fid, name
+
+    rows, summ = export(farms(), health, d0, d1)
+    out = Path(a.out) if a.out else store.root / "exports" / f"계절추출_{datetime.now():%Y%m%d_%H%M}.tsv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fmt = lambda v: "" if v is None else str(v)  # noqa: E731
+    with open(out, "w", encoding="utf-8-sig") as f:
+        f.write("\t".join(COLS) + "\n")
+        f.writelines("\t".join(fmt(v) for v in r) + "\n" for r in rows)
+    print(f"\n=== 목장별 ({d0} ~ {d1}) ===")
+    for s in summ:
+        print("\t".join(f"{k}={fmt(v)}" for k, v in s.items()))
+    print(f"\n목장·날짜별 값: {out}  ({len(rows)}줄)")
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("SMX_QUIET", "1")
+    raise SystemExit(main())

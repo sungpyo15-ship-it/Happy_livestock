@@ -26,6 +26,15 @@ set -a; . /etc/smxmon/env; set +a
 exec runuser -u smxmon -- /opt/smxmon/venv/bin/python tools/vaccine_export.py "$@"
 SH
 chmod 755 /usr/local/bin/smxmon-vaccine
+cat > /usr/local/bin/smxmon-weather <<'SH'
+#!/usr/bin/env bash
+# 계절(고온·한파·환절기) 분석용 착유 우군 자료 추출 — 사용법: sudo smxmon-weather [목장이름 ...] [--start 2025-12-01 --end 2026-12-30]
+[ "$(id -u)" = 0 ] || { echo "sudo smxmon-weather 로 실행하세요"; exit 1; }
+cd /opt/smxmon/app/smaxtec_monitor
+set -a; . /etc/smxmon/env; set +a
+exec runuser -u smxmon -- /opt/smxmon/venv/bin/python tools/weather_export.py "$@"
+SH
+chmod 755 /usr/local/bin/smxmon-weather
 cat > /usr/local/bin/smxmon-rebuild <<'SH'
 #!/usr/bin/env bash
 # 화면만 다시 만들기 — smaXtec 접속 없이 저장된 데이터로 모든 계정 앱 화면·리포트 재생성. 사용법: sudo smxmon-rebuild
