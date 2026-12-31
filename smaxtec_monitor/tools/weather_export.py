@@ -28,7 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 COLS = ["목장", "날짜", "착유 두수", "반추(분)", "체온 평균", "체온 하루최고", "음수", "활동",
         "건강알림 두수", "체온상승 두수", "반추감소 두수"]
 KEYS = ("rum", "temp", "temp_max", "water", "act")
-PAUSE = 2.0   # 우군 사이 쉬는 초
+PAUSE = 2.0   # 조회 묶음 사이 쉬는 초
+CHUNK = 30    # smaXtec 은 긴 기간을 한 번에 주지 않음(HTTP 422) → 30일씩 나눠 조회
 LOC_KEYS = ("address", "street", "city", "town", "zip", "postal", "region", "state", "province", "district",
             "country", "location", "geo", "lat", "lon", "lng", "coordinates")
 
@@ -87,8 +88,17 @@ def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_cod
             lact = lactating(fx.groups(fid))
             per: list[tuple[int, dict]] = []
             for g in lact:
-                per.append((len(g["animal_ids"]), fx.daily("groups", g["id"], d0, d1)))
-                sleep(pause)
+                data: dict[str, dict] = {}
+                c0 = d0
+                while c0 <= d1:
+                    c1 = min(d1, c0 + timedelta(days=CHUNK - 1))
+                    before = fx.calls
+                    for k, dv in fx.daily("groups", g["id"], c0, c1).items():
+                        data.setdefault(k, {}).update(dv)
+                    if fx.calls > before:          # 저장본에서 읽은 구간은 쉬지 않음
+                        sleep(pause)
+                    c0 = c1 + timedelta(days=1)
+                per.append((len(g["animal_ids"]), data))
         except Exception as e:  # noqa: BLE001 — 로그인 실패·조회 한도 등: 이 목장만 건너뜀
             print(f"[건너뜀] {fname}: {type(e).__name__} {str(e)[:80]}")
             summ.append({"목장": fname, "오류": type(e).__name__})
@@ -107,7 +117,10 @@ def export(farms: Iterable[tuple[Any, sqlite3.Connection, str, str]], health_cod
                 continue
             ok += 1
             rows.append([fname, d, herd, *vals, *al.get(d, [0, 0, 0])])
-        summ.append({"목장": fname, "착유 우군": ", ".join(g["name"] or g["id"] for g in lact), "착유 두수": herd, "자료 있는 날": ok})
+        summ.append({"목장": fname, "착유 우군": ", ".join(g["name"] or g["id"] for g in lact), "착유 두수": herd, "자료 있는 날": ok,
+                     "조회 실패": len(getattr(fx, "errors", []))})
+        if hasattr(fx, "errors"):
+            fx.errors.clear()
     return rows, summ
 
 

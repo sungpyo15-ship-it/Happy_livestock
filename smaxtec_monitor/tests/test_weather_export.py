@@ -24,6 +24,8 @@ class API:
         return ["temp", "act_index", "rum_index", "water_intake"]
 
     def data_series(self, kind, ref, metrics, start, end, period, tz=None):
+        if (end - start).days > 31:
+            raise RuntimeError("API HTTP 422")                         # 실제 smaXtec 처럼 긴 기간 거절
         d, pts = start.date(), {m: [] for m in metrics}
         while d <= end.date():
             if period == "hourly":
@@ -53,6 +55,8 @@ def test_weather_export(tmp_path):
     bad = Fetcher(Broken(), xs, today=date(2026, 8, 1))
     rows, summ = wx.export([(bad, conn, "f0", "다라목장"), (fx, conn, "f1", "가나목장")],
                            {"TEMP_HIGH", "RUMINATION_DROP"}, D0, D0 + timedelta(days=9), sleep=lambda s: None)
+    long_rows, _ = wx.export([(fx, conn, "f1", "가나목장")], set(), D0 - timedelta(days=60), D0 + timedelta(days=9), sleep=lambda s: None)
+    assert len(long_rows) == 70                                        # 30일씩 나눠 조회해도 빠짐없이
     assert len(rows) == 10 and summ[0] == {"목장": "다라목장", "오류": "RuntimeError"}
     r = rows[0]
     assert r[:4] == ["가나목장", str(D0), 9, 480.0] and r[5] == 39.6 and r[8:] == [2, 1, 1]
